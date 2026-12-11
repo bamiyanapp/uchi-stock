@@ -138,12 +138,12 @@
 ### Bug Fixes
 
 * update ci.yml ([#96](https://github.com/bamiyanapp/karuta/issues/96)) ([0025698](https://github.com/bamiyanapp/karuta/commit/002569883a51c82595e55181a7848281ca3ea2d9))
-## [0.0.317](https://github.com/bamiyanapp/karuta/compare/v0.0.316...v0.0.317) (2026-01-11)
+## [0.0.317](https://github.com/bamiyanapp/karuta/compare/v0.0.315...v0.0.317) (2026-01-11)
 
 ### Bug Fixes
 
 * update ci.yml ([#95](https://github.com/bamiyanapp/karuta/issues/95)) ([f15d4eb](https://github.com/bamiyanapp/karuta/commit/f15d4eb0afdf9567329454602940aef64b554699))
-## [0.0.316](https://github.com/bamiyanapp/karuta/compare/v0.0.315...v0.0.316) (2026-01-11)
+## 0.0.316 (2026-01-11)
 
 ### Bug Fixes
 
