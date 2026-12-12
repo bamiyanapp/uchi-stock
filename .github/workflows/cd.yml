@@ -124,7 +124,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: bamiyanapp/dev-standards
-          ref: v1.15.1
+          ref: v2.199.0
           path: .dev-standards-actions
       - name: Copy changelog-to-JSON conversion script
         uses: ./.dev-standards-actions/.github/actions/copy-changelog-script
@@ -172,7 +172,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: bamiyanapp/dev-standards
-          ref: v1.15.1
+          ref: v2.199.0
           path: .dev-standards-actions
       # frontend/getAppVersionDefine.js（symlink）がビルド時にルートの
       # package.jsonのversionを読み込みトップページへ埋め込む（issue #339）。
