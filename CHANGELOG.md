@@ -461,7 +461,7 @@
 ### Bug Fixes
 
 * **agent:** trigger runner when issue title contains [agent] ([19d3c15](https://github.com/bamiyanapp/karuta/commit/19d3c1510dbc8451ebf7486a7c84a74e4fc562a1))
-## 0.0.231 (2026-01-10)
+## [0.0.231](https://github.com/bamiyanapp/karuta/compare/v0.0.230...v0.0.231) (2026-01-10)
 
 ### Bug Fixes
 
