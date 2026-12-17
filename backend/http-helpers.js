@@ -49,22 +49,26 @@ const parseJsonBody = (event) => {
 };
 
 /**
- * 共通のエラーレスポンス生成
+ * 共通のエラーレスポンス生成（issue #731）。
+ * サーバー内部の情報（例外文・内部の関数名・スタック）を応答へ含めない。
+ * HttpError以外（500）は固定文だけを返し、HttpErrorはmessageと、
+ * 明示的に渡したdetailだけを返す。詳細はログにのみ出す。
  */
 const errorResponse = (error, context = "") => {
   console.error(`[errorResponse] ${context}:`, error);
-  const statusCode = error instanceof HttpError ? error.statusCode : 500;
-  const message = error instanceof HttpError ? error.message : "Internal Server Error";
-  const detail = error.detail || error.message;
-
+  if (!(error instanceof HttpError)) {
+    return {
+      statusCode: 500,
+      headers: CORS_HEADERS,
+      body: JSON.stringify({ message: "Internal Server Error" }),
+    };
+  }
   return {
-    statusCode,
+    statusCode: error.statusCode,
     headers: CORS_HEADERS,
     body: JSON.stringify({
-      message,
-      error: detail,
-      context,
-      ...(process.env.NODE_ENV === 'development' && { stack: error.stack })
+      message: error.message,
+      ...(error.detail ? { detail: error.detail } : {}),
     }),
   };
 };

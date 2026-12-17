@@ -88,11 +88,9 @@ const resolveUserIdFromBearerToken = async (token) => {
     }
     return null;
   } catch (error) {
-    if (error.message === 'Firebase Admin not initialized') {
-      // サービスアカウントが未設定の場合の特別なエラー
-      throw new HttpError(401, "Authentication Error", "Firebase Service Account is not configured on the server. Please set FIREBASE_SERVICE_ACCOUNT environment variable.");
-    }
-    throw new HttpError(401, "Invalid Token", error.message);
+    // 内部の例外文やサーバー設定の状態は応答へ出さず、ログにのみ残す（issue #731）
+    console.error('[resolveUserIdFromBearerToken] Token verification failed:', error.message);
+    throw new HttpError(401, "Invalid Token", "Token verification failed");
   }
 };
 
@@ -130,8 +128,8 @@ const getUserId = async (event) => {
      return xUserIdHeader || "default-user";
   }
 
-  // 認証失敗
-  const detail = authHeader ? "Token verification failed and insecure fallback is disabled." : "Authorization header is missing.";
+  // 認証失敗。detailは固定文にする（issue #731）
+  const detail = authHeader ? "Token verification failed" : "Authorization header is missing";
   throw new HttpError(401, "Unauthorized", detail);
 };
 

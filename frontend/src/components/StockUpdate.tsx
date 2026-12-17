@@ -51,7 +51,7 @@ const StockUpdate = () => {
       const response = await fetch(url.toString(), { headers });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `HTTP ${response.status}`);
+        throw new Error(errorData.message || `HTTP ${response.status}`);
       }
       const itemsData = await response.json();
       if (Array.isArray(itemsData)) {
@@ -93,7 +93,7 @@ const StockUpdate = () => {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || `${failureMessage} (${res.status})`);
+      throw new Error(data.message || `${failureMessage} (${res.status})`);
     }
   };
 
