@@ -2,15 +2,18 @@ import { test, expect } from './coverageFixture.js';
 import { captureScreenshot } from './screenshot.js';
 
 test.describe('Family Invite', () => {
-  test('should issue an invitation URL', async ({ page }, testInfo) => {
+  // UserProviderはAPIキー未設定（E2E実行環境）の場合userIdを'test-user'に固定する。
+  // FamilyInviteはuserId==='test-user'を「未ログイン」として扱い、招待の発行・
+  // 家族一覧の取得を行わずログイン促進画面を表示する（issue #733。発行・一覧・
+  // エラー表示の分岐はログイン済みユーザーが前提のため、E2Eでは再現できない）。
+  test('should prompt login before managing family invitations', async ({ page }, testInfo) => {
+    let familyApiCalled = false;
     await page.route('**/families', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([]),
-      });
+      familyApiCalled = true;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
     });
     await page.route('**/invitations', async (route) => {
+      familyApiCalled = true;
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
@@ -19,49 +22,13 @@ test.describe('Family Invite', () => {
     });
 
     await page.goto('./invite/manage');
-    await expect(page.getByText('まだ家族は登録されていません。')).toBeVisible();
 
-    await page.getByRole('button', { name: '招待URLを発行する' }).click();
-
-    const urlInput = page.locator('input[readonly]');
-    await expect(urlInput).toHaveValue(/\/invite\/test-invitation-token$/);
-    await expect(page.getByRole('button', { name: /コピー/ })).toBeVisible();
-    await captureScreenshot(page, testInfo, 'family-invite-issued', '招待URL発行後の画面');
-  });
-
-  test('should display registered family members', async ({ page }) => {
-    await page.route('**/families', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([
-          { userId: 'family-user-1', displayName: '家族A', email: 'family-a@example.com', photoURL: '' },
-        ]),
-      });
-    });
-
-    await page.goto('./invite/manage');
-
-    await expect(page.getByText('家族A')).toBeVisible();
-    await expect(page.getByText('family-a@example.com')).toBeVisible();
-  });
-
-  test('should show an error when issuing an invitation fails', async ({ page }) => {
-    await page.route('**/families', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
-    });
-    await page.route('**/invitations', async (route) => {
-      await route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: '招待URLの発行に失敗しました' }),
-      });
-    });
-
-    await page.goto('./invite/manage');
-    await page.getByRole('button', { name: '招待URLを発行する' }).click();
-
-    await expect(page.getByText('招待URLの発行に失敗しました')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '家族を招待・管理' })).toBeVisible();
+    await expect(page.getByText('家族の招待・管理にはログインが必要です。')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Googleでログインする' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '招待URLを発行する' })).toHaveCount(0);
+    expect(familyApiCalled).toBe(false);
+    await captureScreenshot(page, testInfo, 'family-invite-login-prompt', '家族招待画面（未ログイン状態）');
   });
 });
 
