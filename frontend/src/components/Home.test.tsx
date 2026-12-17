@@ -126,10 +126,10 @@ describe("Home Component", () => {
 
     renderHome();
     await waitFor(() => {
-      // predictedStock の 3 が表示されていることを確認
-      expect(screen.getByText("3")).toBeInTheDocument();
-      // currentStock の 5 ではないことを確認
-      expect(screen.queryByText("5")).not.toBeInTheDocument();
+      // predictedStock が予測として表示されていることを確認（issue #732）
+      expect(screen.getByText("予測")).toBeInTheDocument();
+      expect(screen.getByText("3.0")).toBeInTheDocument();
+      expect(screen.getByText("記録上は 5 ロール")).toBeInTheDocument();
     });
   });
 
@@ -196,7 +196,7 @@ describe("Home Component", () => {
 
     renderHome();
     await waitFor(() => {
-      expect(screen.getByText("3")).toBeInTheDocument();
+      expect(screen.getByText("3.0")).toBeInTheDocument();
       expect(screen.queryByText(`${pastDate.toLocaleDateString()} 時点の情報`)).not.toBeInTheDocument();
     });
   });

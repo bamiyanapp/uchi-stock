@@ -59,7 +59,7 @@ test.describe('Item Detail Page', () => {
     
     // Use specific locators to avoid strict mode violation for common strings/numbers
     await expect(page.locator('.display-6').getByText('5', { exact: true })).toBeVisible();
-    await expect(page.locator('.fs-4').getByText('ロール', { exact: true })).toBeVisible();
+    await expect(page.getByText('ロール', { exact: true }).first()).toBeVisible();
     
     // Check estimate
     await expect(page.getByText('在庫推定')).toBeVisible();

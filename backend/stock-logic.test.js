@@ -23,12 +23,11 @@ describe('stock-logic', () => {
       expect(rate).toBeCloseTo(1.0);
     });
 
-    it('履歴が1件以下の場合は0を返す', () => {
+    it('履歴が空の場合は0を返す', () => {
       expect(calculateAverageConsumptionRate([], referenceDate)).toBe(0);
-      expect(calculateAverageConsumptionRate([{ type: 'consumption', quantity: 1, date: '2026-01-23T00:00:00Z' }], referenceDate)).toBe(0);
     });
 
-    it('消費以外の履歴は無視する', () => {
+    it('消費以外の履歴は数量に含めないが、観測開始には含める', () => {
       const history = [
         { type: 'purchase', quantity: 10, date: new Date('2026-01-14T00:00:00Z').toISOString() },
         { type: 'consumption', quantity: 5, date: new Date('2026-01-14T00:00:00Z').toISOString() },
@@ -37,6 +36,40 @@ describe('stock-logic', () => {
       // 14日から24日まで10日間。消費合計10個。
       const rate = calculateAverageConsumptionRate(history, referenceDate);
       expect(rate).toBeCloseTo(1.0);
+    });
+
+    // issue #726 の期待値表（dNは基準時刻からN日後）
+    describe('観測開始を最も古い履歴とする（issue #726）', () => {
+      const d = (days) => new Date(referenceDate.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+      const at = (days) => new Date(referenceDate.getTime() + days * 24 * 60 * 60 * 1000);
+
+      it.each([
+        ['登録・購入から20日で消費合計10', [
+          { type: 'creation', quantity: 0, date: d(0) },
+          { type: 'purchase', quantity: 12, date: d(0) },
+          { type: 'consumption', quantity: 5, date: d(10) },
+          { type: 'consumption', quantity: 5, date: d(20) },
+        ], 20, 0.5],
+        ['消費記録が1件でも算出できる', [
+          { type: 'creation', quantity: 0, date: d(0) },
+          { type: 'consumption', quantity: 5, date: d(10) },
+        ], 10, 0.5],
+        ['経過が1日未満なら0', [
+          { type: 'creation', quantity: 0, date: d(0) },
+          { type: 'consumption', quantity: 3, date: d(0.5) },
+        ], 0.5, 0],
+        ['消費記録が無ければ0', [
+          { type: 'creation', quantity: 0, date: d(0) },
+          { type: 'purchase', quantity: 12, date: d(0) },
+        ], 20, 0],
+        ['creationの無い旧データは最も古い消費記録から数える', [
+          { type: 'consumption', quantity: 5, date: d(10) },
+          { type: 'consumption', quantity: 5, date: d(20) },
+        ], 20, 1.0],
+        ['空配列は0', [], 0, 0],
+      ])('%s', (_name, history, referenceDays, expected) => {
+        expect(calculateAverageConsumptionRate(history, at(referenceDays))).toBeCloseTo(expected);
+      });
     });
   });
 
@@ -122,9 +155,8 @@ describe('stock-logic', () => {
       }));
 
       const rate = calculateAverageConsumptionRate(history, referenceDate);
-      // 14日前から基準日まで14日間。消費合計は 0.5+1.5+1... = 1 * 7 = 14 (のはず)
-      // 0.5+1.5 = 2.0 が 7ペア = 14.0
-      expect(rate).toBeCloseTo(1.0);
+      // 観測開始は15日前の購入。消費合計14を15日で割る（issue #726）。
+      expect(rate).toBeCloseTo(14 / 15);
 
       const item = {
         currentStock: 1, // 最後の履歴(1日前)時点での在庫
@@ -132,9 +164,12 @@ describe('stock-logic', () => {
         createdAt: history[0].date
       };
       const result = calculateEstimatedDepletion(item, history, referenceDate);
-      // 1日前から基準日までで1個消費される予測なので、基準日では在庫0
-      expect(result.predictedStock).toBe(0);
-      expect(new Date(result.estimatedDepletionDate).getTime()).toBe(referenceDate.getTime());
+      // 1日前から基準日までで14/15個消費される予測なので、予測在庫は1/15個。
+      expect(result.predictedStock).toBe(0.07);
+      expect(new Date(result.estimatedDepletionDate).getTime()).toBeCloseTo(
+        referenceDate.getTime() + (1 / 14) * 24 * 60 * 60 * 1000,
+        -3
+      );
     });
   });
 });

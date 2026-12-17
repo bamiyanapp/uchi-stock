@@ -510,7 +510,7 @@ describe('うちストック API', () => {
       expect(result.statusCode).toBe(200);
       const body = JSON.parse(result.body);
       expect(body.estimatedDepletionDate).toBeDefined();
-      expect(body.dailyConsumption).toBe("2.00");
+      expect(body.dailyConsumption).toBe(2);
       expect(body.currentStock).toBe(10);
 
       const getCall = ddbMock.calls().find(c => c.args[0] instanceof GetCommand);
@@ -547,7 +547,7 @@ describe('うちストック API', () => {
       // 残り日数: 2 / 2 = 1日
       // 在庫切れ予定日: 2023-01-05 + 1日 = 2023-01-06
       expect(body.estimatedDepletionDate).toBe('2023-01-06T12:00:00.000Z');
-      expect(body.dailyConsumption).toBe("2.00");
+      expect(body.dailyConsumption).toBe(2);
       expect(body.currentStock).toBe(10);
       expect(body.stockPercentage).toBe(10); // 2/20 = 10%
       expect(body.lastPurchaseQuantity).toBe(20);
@@ -609,7 +609,7 @@ describe('うちストック API', () => {
       expect(body.estimatedDepletionDate).toBeDefined();
       // 基準日が現在日付（2023-01-01T12:00:00Z） + 10/2 = 5日 = 2023-01-06T12:00:00Z
       expect(body.estimatedDepletionDate).toBe('2023-01-06T12:00:00.000Z');
-      expect(body.dailyConsumption).toBe("2.00");
+      expect(body.dailyConsumption).toBe(2);
       expect(body.currentStock).toBe(10);
     });
 
@@ -756,7 +756,7 @@ describe('うちストック API', () => {
       expect(body.estimatedDepletionDate).toBeDefined();
       // T0 (2023-01-01T12:00:00Z) + 10日 = 2023-01-11T12:00:00Z
       expect(body.estimatedDepletionDate).toBe('2023-01-11T12:00:00.000Z');
-      expect(body.dailyConsumption).toBe("1.00");
+      expect(body.dailyConsumption).toBe(1);
       expect(body.currentStock).toBe(10);
     });
 
@@ -784,7 +784,7 @@ describe('うちストック API', () => {
       expect(result.statusCode).toBe(200);
       const body = JSON.parse(result.body);
       expect(body.estimatedDepletionDate).toBe('2023-01-04T12:00:00.000Z'); // T0 + 3日
-      expect(body.dailyConsumption).toBe("1.00");
+      expect(body.dailyConsumption).toBe(1);
       expect(body.currentStock).toBe(3);
     });
 
@@ -812,7 +812,7 @@ describe('うちストック API', () => {
       expect(result.statusCode).toBe(200);
       const body = JSON.parse(result.body);
       expect(body.estimatedDepletionDate).toBe('2023-01-11T12:00:00.000Z'); // ±1日許容だが平均1.0なので10日
-      expect(body.dailyConsumption).toBe("1.00");
+      expect(body.dailyConsumption).toBe(1);
       expect(body.currentStock).toBe(10);
     });
 
@@ -840,7 +840,7 @@ describe('うちストック API', () => {
       expect(result.statusCode).toBe(200);
       const body = JSON.parse(result.body);
       expect(body.estimatedDepletionDate).toBe('2023-01-16T12:00:00.000Z'); // T0 + 15日
-      expect(body.dailyConsumption).toBe("1.00");
+      expect(body.dailyConsumption).toBe(1);
       expect(body.currentStock).toBe(15);
     });
 
@@ -916,7 +916,7 @@ describe('うちストック API', () => {
       expect(body.estimatedDepletionDate).toBeDefined();
       // 10 / 0.1 = 100日後
       expect(body.estimatedDepletionDate).toBe('2023-04-11T12:00:00.000Z');
-      expect(body.dailyConsumption).toBe("0.10");
+      expect(body.dailyConsumption).toBe(0.1);
       expect(body.currentStock).toBe(10);
     });
   });

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Trash2, ExternalLink, AlertTriangle } from "lucide-react";
 import type { Item } from "../types";
 import { appendUserIdQuery } from "../utils";
+import StockAmount from "./StockAmount";
 
 interface StockItemCardProps {
   item: Item;
@@ -76,11 +77,12 @@ export default function StockItemCard({ item, selectedDate, linkUserId, onDelete
           </div>
 
           <div className="mb-4">
-            <div className="d-flex align-items-center gap-2 mb-1">
-              <span className="display-6 fw-bold">
-                {item.estimate?.predictedStock !== undefined ? item.estimate.predictedStock : item.currentStock}
-              </span>
-              <span className="text-muted">{item.unit}</span>
+            <div className="d-flex align-items-center flex-wrap mb-1">
+              <StockAmount
+                currentStock={item.currentStock}
+                predictedStock={item.estimate?.predictedStock}
+                unit={item.unit}
+              />
             </div>
             <div className="mb-3">
               {pastHistoryLabel && <small className="text-muted">{pastHistoryLabel}</small>}
@@ -95,7 +97,7 @@ export default function StockItemCard({ item, selectedDate, linkUserId, onDelete
               </div>
             ) : (
               <div className="p-2 bg-light rounded text-muted small">
-                {item.estimate?.message === "Not enough history to estimate" ? "履歴不足のため予想不可" : "在庫切れ予想なし"}
+                履歴が少ないため、まだ予測できません
               </div>
             )}
           </div>
