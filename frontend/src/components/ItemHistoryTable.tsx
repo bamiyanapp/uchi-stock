@@ -3,6 +3,13 @@ import type { HistoryEntry } from "../types";
 
 type HistoryRow = HistoryEntry & { stockLevel: number };
 
+const TYPE_LABELS: Record<HistoryEntry["type"], { label: string; badgeClass: string }> = {
+  creation: { label: "登録", badgeClass: "bg-secondary" },
+  purchase: { label: "購入", badgeClass: "bg-success" },
+  consumption: { label: "消費", badgeClass: "bg-warning text-dark" },
+  update: { label: "修正", badgeClass: "bg-info text-dark" },
+};
+
 interface ItemHistoryTableProps {
   history: HistoryRow[];
   unit: string;
@@ -35,15 +42,11 @@ export default function ItemHistoryTable({ history, unit }: ItemHistoryTableProp
                   <tr key={h.historyId}>
                     <td>{new Date(h.date).toLocaleString()}</td>
                     <td>
-                      <span
-                        className={`badge ${h.type === "consumption" ? "bg-warning text-dark" : "bg-success"}`}
-                      >
-                        {h.type === "consumption" ? "消費" : "購入"}
+                      <span className={`badge ${TYPE_LABELS[h.type].badgeClass}`}>
+                        {TYPE_LABELS[h.type].label}
                       </span>
                     </td>
-                    <td>
-                      {h.quantity} {unit}
-                    </td>
+                    <td>{h.type === "creation" ? "-" : `${h.quantity} ${unit}`}</td>
                     <td className="fw-bold">
                       {h.stockLevel} {unit}
                     </td>

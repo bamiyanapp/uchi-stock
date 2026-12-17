@@ -212,9 +212,9 @@ exports.getEstimatedDepletionDate = async (event) => {
       return noConsumptionDataResponse(item);
     }
 
+    // dailyConsumptionは数値で返す（消費データが無い場合の0と型を揃える。issue #732）
     return jsonResponse(200, {
       ...result,
-      dailyConsumption: result.dailyConsumption.toFixed(2),
       currentStock: item.currentStock
     });
   } catch (error) {

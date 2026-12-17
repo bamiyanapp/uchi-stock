@@ -7,6 +7,7 @@ import Header from "./Header";
 import NotFound from "./NotFound";
 import ItemEstimateCard from "./ItemEstimateCard";
 import ItemHistoryTable from "./ItemHistoryTable";
+import StockAmount from "./StockAmount";
 import type { Item, HistoryEntry, Estimate } from "../types";
 import { appendUserIdQuery } from "../utils";
 
@@ -156,11 +157,13 @@ const ItemDetail = () => {
           <div className="row align-items-center g-3">
             <div className="col-md-6">
               <h1 data-testid="item-name" className="display-5 fw-bold mb-2">{item.name}</h1>
-              <div className="d-flex align-items-baseline">
-                <span className="display-6 me-2">
-                  {estimate?.predictedStock !== undefined ? estimate.predictedStock : item.currentStock}
-                </span>
-                <span className="text-muted fs-4">{item.unit}</span>
+              <div className="d-flex align-items-baseline flex-wrap">
+                <StockAmount
+                  currentStock={item.currentStock}
+                  predictedStock={estimate?.predictedStock}
+                  unit={item.unit}
+                  valueClassName="display-6"
+                />
               </div>
             </div>
             <div className="col-md-6">

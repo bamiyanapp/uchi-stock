@@ -10,30 +10,31 @@
  * @returns {number} 日次平均消費量（個/日）
  */
 const calculateAverageConsumptionRate = (history, referenceDate = new Date()) => {
-  if (!history || history.length < 2) {
+  if (!history || history.length === 0) {
     return 0;
   }
 
-  // 消費履歴のみを抽出
-  const consumptionHistory = history
-    .filter(h => h.type === "consumption" && h.date && !isNaN(new Date(h.date).getTime()))
-    .sort((a, b) => new Date(a.date) - new Date(b.date));
-
-  if (consumptionHistory.length < 2) {
+  const validHistory = history.filter(
+    (h) => h.date && !isNaN(new Date(h.date).getTime())
+  );
+  const consumptionHistory = validHistory.filter((h) => h.type === "consumption");
+  if (consumptionHistory.length === 0) {
     return 0;
   }
 
-  // 最初の記録から基準日まで
-  const firstDate = new Date(consumptionHistory[0].date);
-  
-  // 観測期間：最初の記録から基準日まで（最低1日）
-  const observationPeriodDays = Math.max(1, (referenceDate - firstDate) / (1000 * 60 * 60 * 24));
+  // 最初の消費記録の数量は、それより前の期間の消費を表す。分母を最初の
+  // 消費記録から数えるとその期間が抜けてペースが過大になるため、観測開始は
+  // 種別を問わず最も古い履歴（登録・購入を含む）とする（issue #726）。
+  const observationStart = Math.min(
+    ...validHistory.map((h) => new Date(h.date).getTime())
+  );
+  const elapsedDays = (referenceDate - observationStart) / (1000 * 60 * 60 * 24);
+  if (elapsedDays < 1) {
+    return 0;
+  }
 
-  // 総消費量
   const totalConsumed = consumptionHistory.reduce((sum, h) => sum + h.quantity, 0);
-
-  // 日次平均消費量
-  const dailyConsumption = totalConsumed / observationPeriodDays;
+  const dailyConsumption = totalConsumed / elapsedDays;
 
   if (dailyConsumption <= 0 || isNaN(dailyConsumption) || !isFinite(dailyConsumption)) {
     return 0;
