@@ -10,8 +10,8 @@ import ItemHistoryTable from "./ItemHistoryTable";
 import StockAmount from "./StockAmount";
 import type { Item, HistoryEntry, Estimate } from "../types";
 import { appendUserIdQuery } from "../utils";
+import { useApi } from "../api";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "https://b974xlcqia.execute-api.ap-northeast-1.amazonaws.com/dev";
 
 const ItemDetail = () => {
   const { itemId } = useParams();
@@ -23,60 +23,37 @@ const ItemDetail = () => {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
-  const { userId, idToken, user } = useUser();
+  const { userId } = useUser();
+  const apiFetch = useApi();
 
   const homePath = userId && userId !== 'test-user' && userId !== 'pending' ? `/${userId}` : "/";
-
-  const getHeaders = useCallback((): Record<string, string> | null => {
-    if (userId === 'pending') return null;
-    const headers: Record<string, string> = {
-      "x-user-id": userId,
-    };
-    if (idToken) {
-      headers["Authorization"] = `Bearer ${idToken}`;
-    }
-    return headers;
-  }, [userId, idToken]);
 
   // アイテム・履歴・推定の3種のデータ取得は「パスへGETし、失敗時はログを
   // 出してnullを返す」という同一の形のため共通化する（issue #633、
   // sonarjs/cognitive-complexityの上限対応で元のfetchDataから抽出）
-  const fetchFromApi = useCallback(async (path: string, headers: Record<string, string>, errorLabel: string) => {
+  const fetchFromApi = useCallback(async (path: string, errorLabel: string) => {
     try {
-      const url = new URL(`${API_BASE_URL}${path}`);
-      if (targetUserId) {
-        url.searchParams.append("userId", targetUserId);
-      }
-      const res = await fetch(url.toString(), { headers });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        console.error(`Failed to fetch ${errorLabel}:`, data.message);
-        return null;
-      }
-      return await res.json();
+      return await apiFetch(path, { targetUserId });
     } catch (error) {
       console.error(`Error fetching ${errorLabel}:`, error);
       return null;
     }
-  }, [targetUserId]);
+  }, [apiFetch, targetUserId]);
 
   const fetchData = useCallback(async () => {
-    if (user && !idToken) return;
+    if (userId === 'pending') return;
 
-    const headers = getHeaders();
-    if (!headers) return;
-
-    const itemsData = await fetchFromApi("/items", headers, "item");
+    const itemsData = await fetchFromApi("/items", "item");
     if (Array.isArray(itemsData)) {
       setItem(itemsData.find((i) => i.itemId === itemId));
     }
 
-    const historyData = await fetchFromApi(`/items/${itemId}/history`, headers, "history");
+    const historyData = await fetchFromApi(`/items/${itemId}/history`, "history");
     setHistory(Array.isArray(historyData) ? historyData : []);
 
-    const estimateData = await fetchFromApi(`/items/${itemId}/estimate`, headers, "estimate");
-    if (estimateData) setEstimate(estimateData);
-  }, [itemId, getHeaders, user, idToken, fetchFromApi]);
+    const estimateData = await fetchFromApi(`/items/${itemId}/estimate`, "estimate");
+    if (estimateData) setEstimate(estimateData as Estimate);
+  }, [itemId, userId, fetchFromApi]);
 
   useEffect(() => {
     const initialFetch = async () => {

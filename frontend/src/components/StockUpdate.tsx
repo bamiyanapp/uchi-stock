@@ -6,8 +6,8 @@ import Header from "./Header";
 import NotFound from "./NotFound";
 import type { Item } from "../types";
 import { appendUserIdQuery } from "../utils";
+import { useApi, ApiError } from "../api";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "https://b974xlcqia.execute-api.ap-northeast-1.amazonaws.com/dev";
 
 const StockUpdate = () => {
   const { itemId } = useParams();
@@ -16,7 +16,8 @@ const StockUpdate = () => {
   const targetUserId = queryParams.get("userId");
 
   const navigate = useNavigate();
-  const { userId, idToken, user } = useUser();
+  const { userId } = useUser();
+  const apiFetch = useApi();
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -25,42 +26,19 @@ const StockUpdate = () => {
   const [purchase, setPurchase] = useState(0);
   const [memo, setMemo] = useState("");
 
-  const getHeaders = useCallback((): Record<string, string> | null => {
-    if (userId === 'pending') return null;
-    const headers: Record<string, string> = {
-      "x-user-id": userId
-    };
-    if (idToken) {
-      headers["Authorization"] = `Bearer ${idToken}`;
-    }
-    return headers;
-  }, [userId, idToken]);
-
   const fetchData = useCallback(async () => {
-    if (user && !idToken) return;
-
-    const headers = getHeaders();
-    if (!headers) return;
+    if (userId === 'pending') return;
 
     try {
-      const url = new URL(`${API_BASE_URL}/items`);
-      if (targetUserId) {
-        url.searchParams.append("userId", targetUserId);
-      }
-      const response = await fetch(url.toString(), { headers });
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || `HTTP ${response.status}`);
-      }
-      const itemsData = await response.json();
+      const itemsData = await apiFetch<Item[]>("/items", { targetUserId });
       if (Array.isArray(itemsData)) {
         const currentItem = itemsData.find(i => i.itemId === itemId);
-        setItem(currentItem);
+        setItem(currentItem ?? null);
       }
     } catch (error) {
       console.error("Error fetching item details:", error);
     }
-  }, [itemId, getHeaders, user, idToken, targetUserId]);
+  }, [itemId, userId, apiFetch, targetUserId]);
 
   useEffect(() => {
     const initialFetch = async () => {
@@ -78,26 +56,26 @@ const StockUpdate = () => {
   const postStockChange = async (
     path: "consume" | "stock",
     quantity: number,
-    headers: Record<string, string>,
     failureMessage: string
   ) => {
-    const url = new URL(`${API_BASE_URL}/items/${itemId}/${path}`);
-    if (targetUserId) {
-      url.searchParams.append("userId", targetUserId);
-    }
-    const res = await fetch(url.toString(), {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ quantity, memo, date: new Date().toISOString() }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.message || `${failureMessage} (${res.status})`);
+    try {
+      await apiFetch(`/items/${itemId}/${path}`, {
+        method: "POST",
+        targetUserId,
+        body: { quantity, memo, date: new Date().toISOString() },
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.message !== `HTTP ${error.status}`) {
+        throw new Error(error.message, { cause: error });
+      }
+      if (error instanceof ApiError) {
+        throw new Error(`${failureMessage} (${error.status})`, { cause: error });
+      }
+      throw error;
     }
   };
 
   const validateSubmission = (): string | null => {
-    if (user && !idToken) return "認証情報の準備中です。少々お待ちください。";
     if (consumption === 0 && purchase === 0) return "消費量または購入数を入力してください。";
     if (consumption > 0 && item && Number(consumption) > Number(item.currentStock)) {
       return `消費量は現在の在庫数 (${item.currentStock}) を超えることはできません。`;
@@ -108,8 +86,7 @@ const StockUpdate = () => {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    const headers = getHeaders();
-    if (!headers) {
+    if (userId === 'pending') {
       alert("認証の準備ができるまでお待ちください。");
       return;
     }
@@ -122,16 +99,11 @@ const StockUpdate = () => {
 
     setSubmitting(true);
     try {
-      const fullHeaders = {
-        ...headers,
-        "Content-Type": "application/json"
-      };
-
       if (consumption > 0) {
-        await postStockChange("consume", consumption, fullHeaders, "消費の登録に失敗しました");
+        await postStockChange("consume", consumption, "消費の登録に失敗しました");
       }
       if (purchase > 0) {
-        await postStockChange("stock", purchase, fullHeaders, "購入の登録に失敗しました");
+        await postStockChange("stock", purchase, "購入の登録に失敗しました");
       }
 
       navigate(appendUserIdQuery(`/item/${itemId}`, targetUserId));

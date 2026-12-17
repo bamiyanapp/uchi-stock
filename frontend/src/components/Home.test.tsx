@@ -22,7 +22,6 @@ globalThis.alert = vi.fn();
 const mockUserContext: UserContextValue = {
   userId: "test-user",
   setUserId: vi.fn(),
-  idToken: "test-token",
   user: { username: "testuser" } as unknown as UserContextValue["user"],
   getIdToken: vi.fn().mockResolvedValue("test-token"),
   login: vi.fn(),

@@ -4,9 +4,8 @@ import { useUser } from "../contexts/UserContext";
 import StockItemCard from "./StockItemCard";
 import AddItemForm from "./AddItemForm";
 import FamilySwitcher from "./FamilySwitcher";
-import type { Item, FamilyMember } from "../types";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || "https://b974xlcqia.execute-api.ap-northeast-1.amazonaws.com/dev";
+import type { Item, FamilyMember, Estimate } from "../types";
+import { useApi, ApiError } from "../api";
 
 interface StockListProps {
   userId?: string;
@@ -31,38 +30,20 @@ function StockList({
   const [newItemUnit, setNewItemUnit] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  const { userId, idToken, user } = useUser();
+  const { userId } = useUser();
+  const apiFetch = useApi();
   const selectedUserId = selectedOverride ?? propUserId ?? (userId !== 'pending' ? userId : null);
 
-  const getHeaders = useCallback((): Record<string, string> | null => {
-    if (isDemo) {
-      return { "x-user-id": "test-user" };
-    }
-
-    if (userId === 'pending') return null;
-
-    const headers: Record<string, string> = {
-      "x-user-id": userId
-    };
-    if (idToken) {
-      headers["Authorization"] = `Bearer ${idToken}`;
-    }
-    return headers;
-  }, [userId, idToken, isDemo]);
+  const isAuthPending = !isDemo && userId === 'pending';
 
   const fetchFamilies = useCallback(async () => {
     try {
-      const headers = getHeaders();
-      if (!headers) return;
-      const response = await fetch(`${API_BASE_URL}/families`, { headers });
-      if (response.ok) {
-        const data = await response.json();
-        setFamilies(data);
-      }
+      const data = await apiFetch<FamilyMember[]>("/families", { demo: isDemo });
+      setFamilies(data);
     } catch (err) {
       console.error("Failed to fetch families", err);
     }
-  }, [getHeaders]);
+  }, [apiFetch, isDemo]);
 
   useEffect(() => {
     // 家族一覧はpropUserIdの有無と無関係に取得する。Homeは常にpropUserIdを
@@ -90,47 +71,25 @@ function StockList({
   };
 
   const fetchItems = useCallback(async () => {
-    const headers = getHeaders();
-    if (!headers) return;
-
-    // ログイン中だがトークンが未取得の場合は待機する
-    if (user && !idToken) {
-      return;
-    }
+    if (isAuthPending) return;
 
     setLoading(true);
     try {
-      const url = new URL(`${API_BASE_URL}/items`);
-      if (selectedUserId) {
-        url.searchParams.append("userId", selectedUserId);
-      }
-
-      const response = await fetch(url.toString(), {
-        headers
+      const data = await apiFetch<Item[]>("/items", {
+        demo: isDemo,
+        targetUserId: selectedUserId,
       });
-      
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || `HTTP ${response.status}`);
-      }
-
-      const data = await response.json();
       const itemsList = Array.isArray(data) ? data : [];
 
       // 各アイテムの在庫切れ予想を取得
       const itemsWithEstimates = await Promise.all(
         itemsList.map(async (item) => {
           try {
-            const estUrl = new URL(`${API_BASE_URL}/items/${item.itemId}/estimate`);
-            estUrl.searchParams.append("date", selectedDate.toISOString());
-            if (selectedUserId) {
-              estUrl.searchParams.append("userId", selectedUserId);
-            }
-
-            const estResponse = await fetch(estUrl.toString(), {
-              headers
+            const estData = await apiFetch<Estimate>(`/items/${item.itemId}/estimate`, {
+              demo: isDemo,
+              targetUserId: selectedUserId,
+              query: { date: selectedDate.toISOString() },
             });
-            const estData = await estResponse.json();
             return { ...item, estimate: estData };
           } catch (error) {
             console.error(`Error fetching estimate for item ${item.itemId}:`, error);
@@ -145,7 +104,7 @@ function StockList({
     } finally {
       setLoading(false);
     }
-  }, [getHeaders, selectedDate, user, idToken, selectedUserId]);
+  }, [apiFetch, isAuthPending, isDemo, selectedDate, selectedUserId]);
 
   useEffect(() => {
     // fetchItemsは非同期関数で、setItems等の呼び出しはawait後（非同期）に発生する。
@@ -158,25 +117,17 @@ function StockList({
   const deleteItem = async (itemId: string) => {
     if (!window.confirm("本当に削除しますか？")) return;
     try {
-      const headers = getHeaders();
-      if (!headers) return;
-
-      const url = new URL(`${API_BASE_URL}/items/${itemId}`);
-      if (selectedUserId) {
-        url.searchParams.append("userId", selectedUserId);
-      }
-
-      const response = await fetch(url.toString(), {
+      if (isAuthPending) return;
+      await apiFetch(`/items/${itemId}`, {
         method: "DELETE",
-        headers
+        demo: isDemo,
+        targetUserId: selectedUserId,
       });
-      if (response.ok) {
-        fetchItems();
-      } else {
-        const errorData = await response.json().catch(() => ({}));
-        alert(`削除に失敗しました: ${errorData.message || 'Unknown error'}`);
-      }
+      fetchItems();
     } catch (error) {
+      if (error instanceof ApiError && error.status !== 0) {
+        alert(`削除に失敗しました: ${error.message}`);
+      }
       console.error("Error deleting item:", error);
     }
   };
@@ -185,52 +136,34 @@ function StockList({
     e.preventDefault();
     if (!newItemName || !newItemUnit) return;
 
-    const headers = getHeaders();
-    if (!headers) {
+    if (isAuthPending) {
       alert("認証の準備ができるまでお待ちください。");
-      return;
-    }
-
-    if (user && !idToken) {
-      alert("認証情報の準備中です。少々お待ちください。");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const fullHeaders = {
-        ...headers,
-        "Content-Type": "application/json",
-      };
-      
-      const url = new URL(`${API_BASE_URL}/items`);
-      if (selectedUserId) {
-        url.searchParams.append("userId", selectedUserId);
-      }
-
-      const response = await fetch(url.toString(), {
+      await apiFetch("/items", {
         method: "POST",
-        headers: fullHeaders,
-        body: JSON.stringify({
+        demo: isDemo,
+        targetUserId: selectedUserId,
+        body: {
           name: newItemName,
           unit: newItemUnit,
-        }),
+        },
       });
-
-      if (response.ok) {
-        setNewItemName("");
-        setNewItemUnit("");
-        setIsAdding(false);
-        fetchItems();
-      } else {
-        const data = await response.json();
-        console.error('[StockList] handleAddItem: Error', data);
-        const detail = data.detail ? `\n詳細: ${data.detail}` : "";
-        alert(`エラー (${response.status}): ${data.message}${detail}`);
-      }
+      setNewItemName("");
+      setNewItemUnit("");
+      setIsAdding(false);
+      fetchItems();
     } catch (error) {
       console.error("[StockList] handleAddItem exception:", error);
-      alert("エラーが発生しました: " + (error instanceof Error ? error.message : String(error)));
+      if (error instanceof ApiError && error.status !== 0) {
+        const detail = error.detail ? `\n詳細: ${error.detail}` : "";
+        alert(`エラー (${error.status}): ${error.message}${detail}`);
+      } else {
+        alert("エラーが発生しました: " + (error instanceof Error ? error.message : String(error)));
+      }
     } finally {
       setIsSubmitting(false);
     }

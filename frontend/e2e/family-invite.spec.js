@@ -34,7 +34,7 @@ test.describe('Family Invite', () => {
 
 test.describe('Invite Accept', () => {
   // UserProviderはAPIキー未設定（E2E実行環境）の場合userIdを'test-user'に固定する。
-  // InviteAcceptはuserId==='test-user'を「未ログイン」として扱い、自動受諾せず
+  // InviteAcceptはuserId==='test-user'を「未ログイン」として扱い、受諾せず
   // ログイン促進画面を表示する（実際のFirebaseログインポップアップはE2Eで再現できない
   // ため、この「未ログイン状態の表示」までを検証範囲とする）
   test('should prompt login before accepting an invitation', async ({ page }, testInfo) => {
@@ -42,7 +42,7 @@ test.describe('Invite Accept', () => {
 
     await expect(page.getByText('家族への招待が届いています')).toBeVisible();
     await expect(page.getByText('家族登録を完了するにはログインが必要です。')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Googleでログインして受諾する' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Googleでログインして確認する' })).toBeVisible();
     await captureScreenshot(page, testInfo, 'invite-accept-login-prompt', '招待受諾画面（未ログイン状態）');
   });
 });

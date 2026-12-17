@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
-import { createInvitation, acceptInvitation } from './family-handler';
+import { createInvitation, acceptInvitation, getInvitation } from './family-handler';
 
 // issue #722: 招待の期限検証・原子的な受諾・ゲスト拒否。
 const ddbMock = mockClient(DynamoDBDocumentClient);
@@ -57,5 +57,44 @@ describe('招待の期限・原子性 (issue #722)', () => {
     const accepted = await acceptInvitation(acceptEvent('test-user'));
     expect(accepted.statusCode).toBe(403);
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
+  });
+
+  it('getInvitationは招待者を表示用に返し、メールアドレスを含めない (issue #727)', async () => {
+    ddbMock.on(GetCommand).callsFake(async (input) =>
+      input.TableName === 'invitations'
+        ? { Item: { invitationToken: 'token-1', inviterUserId: 'inviter', expiresAt: nowSec() + 3600 } }
+        : { Item: { userId: 'inviter', displayName: '招待者', photoURL: 'https://example.com/p.png', email: 'inviter@example.com' } }
+    );
+    const res = await getInvitation({ headers: { 'x-user-id': 'me' }, pathParameters: { token: 'token-1' } });
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body).toMatchObject({
+      inviterDisplayName: '招待者',
+      inviterPhotoURL: 'https://example.com/p.png',
+      isOwnInvitation: false,
+    });
+    expect(body).not.toHaveProperty('email');
+    expect(res.body).not.toContain('inviter@example.com');
+  });
+
+  it('getInvitationは自分の招待をisOwnInvitationで示す', async () => {
+    ddbMock.on(GetCommand).callsFake(async (input) =>
+      input.TableName === 'invitations'
+        ? { Item: { invitationToken: 'token-1', inviterUserId: 'me', expiresAt: nowSec() + 3600 } }
+        : { Item: { userId: 'me', displayName: '自分' } }
+    );
+    const res = await getInvitation({ headers: { 'x-user-id': 'me' }, pathParameters: { token: 'token-1' } });
+    expect(JSON.parse(res.body).isOwnInvitation).toBe(true);
+  });
+
+  it('getInvitationは不存在・期限切れで404、test-userで403', async () => {
+    ddbMock.on(GetCommand).resolves({});
+    const missing = await getInvitation({ headers: { 'x-user-id': 'me' }, pathParameters: { token: 'token-1' } });
+    expect(missing.statusCode).toBe(404);
+    ddbMock.on(GetCommand).resolves({ Item: { invitationToken: 'token-1', inviterUserId: 'inviter', expiresAt: nowSec() - 1 } });
+    const expired = await getInvitation({ headers: { 'x-user-id': 'me' }, pathParameters: { token: 'token-1' } });
+    expect(expired.statusCode).toBe(404);
+    const guest = await getInvitation({ headers: { 'x-user-id': 'test-user' }, pathParameters: { token: 'token-1' } });
+    expect(guest.statusCode).toBe(403);
   });
 });

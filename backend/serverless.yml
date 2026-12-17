@@ -140,6 +140,13 @@ functions:
           path: invitations/accept
           method: post
           cors: ${self:custom.cors}
+  getInvitation:
+    handler: handler.getInvitation
+    events:
+      - http:
+          path: invitations/{token}
+          method: get
+          cors: ${self:custom.cors}
   getFamilies:
     handler: handler.getFamilies
     events:

@@ -26,6 +26,7 @@
 | getEstimatedDepletionDate | `/items/{itemId}/estimate` | GET | 現在の在庫数と消費ペースに基づき、在庫切れ推定日を計算して取得する。 |
 | createInvitation | `/invitations` | POST | 家族招待用のトークンを発行する。 |
 | acceptInvitation | `/invitations/accept` | POST | 招待を受諾し、双方向の家族関係を登録する。 |
+| getInvitation | `/invitations/{token}` | GET | 受諾前に招待者を確認する。招待は消費しない。 |
 | getFamilies | `/families` | GET | 家族関係にあるユーザーの一覧を取得する。 |
 | reportClientError | `/report-client-error` | POST | フロントエンドの未捕捉例外を受け取り、ログへ残す。 |
 
@@ -149,6 +150,22 @@
 ```
 
 `expiresAt` は有効期限の Unix Timestamp です。発行から24時間後です。
+
+### GET /invitations/{token}（getInvitation）
+
+受諾前に招待者を表示するための読み取り専用APIです。招待は消費しません。
+認証必須で、ゲスト（`test-user`）は `403` を返します。
+招待が存在しない・期限切れの場合は `404` を返します。
+招待者のメールアドレスは返しません。
+
+```json
+{
+  "inviterDisplayName": "招待者の表示名",
+  "inviterPhotoURL": "招待者の写真URLまたはnull",
+  "isOwnInvitation": false,
+  "expiresAt": 1766000000
+}
+```
 
 ### POST /invitations/accept（acceptInvitation）
 
