@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   ci:
-    uses: bamiyanapp/dev-standards/.github/workflows/reusable-ci.yml@v2.204.3
+    uses: bamiyanapp/dev-standards/.github/workflows/reusable-ci.yml@v2.204.7
     with:
-      self_ref: v2.204.3
+      self_ref: v2.204.7
       frontend_dir: frontend
       backend_dir: backend
       node_version: "22"
