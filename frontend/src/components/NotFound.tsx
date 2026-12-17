@@ -10,8 +10,7 @@ import Header from "./Header";
  * ユーザーが迷わないよう、在庫一覧（ホーム）への導線を提供する
  */
 const NotFound = ({ message = "お探しのページまたはアイテムが見つかりませんでした。" }: { message?: string }) => {
-  const authContext = useUser() || {};
-  const { userId = 'pending' } = authContext;
+  const { userId } = useUser();
 
   // ログインユーザーがいる場合はそのユーザーの在庫一覧へ、そうでない場合はトップへ戻す
   const homePath = userId && userId !== 'test-user' && userId !== 'pending' ? `/${userId}` : "/";

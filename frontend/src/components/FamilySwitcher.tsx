@@ -14,11 +14,12 @@ export default function FamilySwitcher({ families, selectedUserId, ownUserId, on
 
   return (
     <div className="mb-4">
-      <label className="form-label fw-bold">表示する在庫を選択</label>
-      <div className="d-flex gap-2 overflow-auto pb-2">
+      <span id="family-switcher-label" className="form-label fw-bold">表示する在庫を選択</span>
+      <div className="d-flex gap-2 overflow-auto pb-2" role="group" aria-labelledby="family-switcher-label">
         <button
           className={`btn btn-sm ${selectedUserId === ownUserId ? 'btn-primary' : 'btn-outline-primary'} text-nowrap`}
           onClick={() => onSelect(ownUserId)}
+          aria-pressed={selectedUserId === ownUserId}
         >
           自分の在庫
         </button>
@@ -27,6 +28,7 @@ export default function FamilySwitcher({ families, selectedUserId, ownUserId, on
             key={member.userId}
             className={`btn btn-sm ${selectedUserId === member.userId ? 'btn-primary' : 'btn-outline-primary'} text-nowrap`}
             onClick={() => onSelect(member.userId)}
+            aria-pressed={selectedUserId === member.userId}
           >
             {member.displayName} の在庫
           </button>

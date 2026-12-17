@@ -7,13 +7,7 @@ import "./Header.css";
 
 const Header = () => {
   const navigate = useNavigate();
-  const authContext = useUser() || {};
-  const {
-    user = null,
-    login = async () => null,
-    logout = async () => {},
-    loading: authLoading = false
-  } = authContext;
+  const { user, login, logout, loading: authLoading } = useUser();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -53,7 +47,7 @@ const Header = () => {
 
         <div className="header-center">
           <Link to="/" className="text-decoration-none">
-            <h1 className="h4 m-0 fw-bold text-primary">うちストック</h1>
+            <span className="h4 m-0 fw-bold text-primary">うちストック</span>
           </Link>
         </div>
 

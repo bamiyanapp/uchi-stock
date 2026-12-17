@@ -35,7 +35,6 @@ function Home() {
       <StockList
         userId={urlUserId || userId}
         isDemo={false}
-        showDebug={true}
         selectedDate={selectedDate}
         onDateChange={setSelectedDate}
       />

@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const { docClient, ITEMS_TABLE, HISTORY_TABLE } = require("./db-client");
 const { jsonResponse, HttpError, requireItemId, parseJsonBody, errorResponse } = require("./http-helpers");
 const { getUserId, resolveAuthorizedTargetUserId } = require("./auth");
+const { validateName, validateUnit, validateCurrentStock } = require("./validators");
 
 /**
  * 新しい品目を登録する。
@@ -11,11 +12,8 @@ exports.createItem = async (event) => {
   try {
     const userId = await getUserId(event);
     const body = parseJsonBody(event);
-    const { name, unit } = body;
-
-    if (!name || !unit) {
-      throw new HttpError(400, "Name and unit are required");
-    }
+    const name = validateName(body.name);
+    const unit = validateUnit(body.unit);
 
     const itemId = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -120,16 +118,16 @@ exports.updateItem = async (event) => {
 
     if (name !== undefined) {
       updates.push("#n = :name");
-      ExpressionAttributeValues[":name"] = name;
+      ExpressionAttributeValues[":name"] = validateName(name);
       ExpressionAttributeNames["#n"] = "name";
     }
     if (unit !== undefined) {
       updates.push("unit = :unit");
-      ExpressionAttributeValues[":unit"] = unit;
+      ExpressionAttributeValues[":unit"] = validateUnit(unit);
     }
     if (currentStock !== undefined) {
       updates.push("currentStock = :currentStock");
-      ExpressionAttributeValues[":currentStock"] = currentStock;
+      ExpressionAttributeValues[":currentStock"] = validateCurrentStock(currentStock);
     }
 
     if (updates.length === 0) {

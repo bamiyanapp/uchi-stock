@@ -16,8 +16,7 @@ const StockUpdate = () => {
   const targetUserId = queryParams.get("userId");
 
   const navigate = useNavigate();
-  const authContext = useUser() || {};
-  const { userId = 'pending', idToken = null, user = null } = authContext;
+  const { userId, idToken, user } = useUser();
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -206,6 +205,7 @@ const StockUpdate = () => {
                         type="button" 
                         className="btn btn-outline-secondary"
                         onClick={() => setConsumption(Math.max(0, consumption - 1))}
+                        aria-label="消費量を1減らす"
                       >
                         -1
                       </button>
@@ -223,6 +223,7 @@ const StockUpdate = () => {
                         type="button" 
                         className="btn btn-outline-secondary"
                         onClick={() => setConsumption(consumption + 1)}
+                        aria-label="消費量を1増やす"
                       >
                         +1
                       </button>
@@ -240,6 +241,7 @@ const StockUpdate = () => {
                         type="button" 
                         className="btn btn-outline-secondary"
                         onClick={() => setPurchase(Math.max(0, purchase - 1))}
+                        aria-label="購入量を1減らす"
                       >
                         -1
                       </button>
@@ -256,6 +258,7 @@ const StockUpdate = () => {
                         type="button" 
                         className="btn btn-outline-secondary"
                         onClick={() => setPurchase(purchase + 1)}
+                        aria-label="購入量を1増やす"
                       >
                         +1
                       </button>
@@ -264,12 +267,14 @@ const StockUpdate = () => {
                   </div>
 
                   <div className="mb-4">
-                    <label className="form-label fw-bold">メモ（任意）</label>
+                    <label htmlFor="memo-input" className="form-label fw-bold">メモ（任意）</label>
                     <input 
+                      id="memo-input"
                       type="text" 
                       className="form-control"
                       value={memo}
                       onChange={(e) => setMemo(e.target.value)}
+                      maxLength={200}
                       placeholder="例: 特売で購入"
                     />
                   </div>
@@ -281,7 +286,7 @@ const StockUpdate = () => {
                       disabled={submitting || (consumption === 0 && purchase === 0)}
                     >
                       {submitting ? (
-                        <span className="spinner-border spinner-border-sm me-2" role="status"></span>
+                        <span className="spinner-border spinner-border-sm me-2" role="status"><span className="visually-hidden">保存中...</span></span>
                       ) : (
                         <Save size={20} className="me-2" />
                       )}

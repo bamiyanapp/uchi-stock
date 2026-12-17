@@ -39,7 +39,6 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     if (isSkipAuth) {
-      console.log('[UserProvider] Auth skipping (E2E or no API key)');
       return;
     }
 
@@ -48,15 +47,11 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
       console.warn('[UserProvider] setPersistence failed:', error);
     });
 
-    console.log('[UserProvider] Registering onAuthStateChanged');
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      console.log('[UserProvider] State changed:', currentUser ? `User logged in: ${currentUser.uid}` : 'No user');
       setLoading(true);
       if (currentUser) {
         try {
-          console.log('[UserProvider] Fetching ID token...');
           const token = await currentUser.getIdToken();
-          console.log('[UserProvider] ID token fetched successfully. Length:', token.length);
           
           setUser(currentUser);
           setUserId(currentUser.uid);
@@ -69,7 +64,6 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
           setIdToken(null);
         }
       } else {
-        console.log('[UserProvider] No user found, setting to guest mode');
         setUser(null);
         setIdToken(null);
         setUserId('test-user');
@@ -82,11 +76,9 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async () => {
     try {
-      console.log('[UserProvider] login called');
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const result = await signInWithPopup(auth, provider);
-      console.log('[UserProvider] Popup login success:', result.user.displayName);
       return result.user;
     } catch (error) {
       console.error('[UserProvider] login error:', error);
@@ -96,7 +88,6 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = async () => {
     try {
-      console.log('[UserProvider] logout called');
       await signOut(auth);
       setUser(null);
       setIdToken(null);

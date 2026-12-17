@@ -26,5 +26,18 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/setupTests.ts',
     exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**'],
+    // テストの無いファイルも分母に入れる（issue #925）。
+    coverage: {
+      include: ['src/**/*.{ts,tsx,js,jsx}'],
+      exclude: [
+        'src/**/*.test.{ts,tsx,js,jsx}',
+        'src/main.tsx',
+        'src/setupTests.ts',
+        'src/vite-env.d.ts',
+        'src/components/ErrorBoundary.jsx',
+        'src/components/UpdateNotifier.jsx',
+        'src/components/formatBuildTime.js',
+      ],
+    },
   },
 })

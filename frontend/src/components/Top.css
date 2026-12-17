@@ -28,11 +28,6 @@
   border-bottom: 1px solid #eee;
 }
 
-/* ヘッダーの高さ分、コンテンツを下げるためのスペーサー */
-.header-spacer {
-  margin-top: 60px; /* ヘッダーの高さに合わせて調整 */
-}
-
 /* ユーザー情報エリアのスタイリング */
 .user-info {
   max-width: 150px;
