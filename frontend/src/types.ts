@@ -25,6 +25,8 @@ export interface HistoryEntry {
   type: 'purchase' | 'consumption' | 'creation' | 'update';
   quantity: number;
   memo?: string;
+  /** 実際に操作したユーザー（家族が記録した場合に所有者と異なる。issue #717） */
+  actorUserId?: string;
 }
 
 export interface FamilyMember {

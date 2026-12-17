@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useUser } from "../contexts/UserContext";
+import Header from "./Header";
 
 const InviteAccept = () => {
   const { token } = useParams();
@@ -30,14 +31,14 @@ const InviteAccept = () => {
         throw new Error(data.message || "招待の受諾に失敗しました");
       }
 
-      // 成功したらホームへ
-      navigate("/");
+      // 成功したら自分の在庫一覧へ（issue #733）
+      navigate(`/${userId}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, [getIdToken, API_URL, token, navigate]);
+  }, [getIdToken, API_URL, token, navigate, userId]);
 
   useEffect(() => {
     if (userId && userId !== 'pending' && userId !== 'test-user') {
@@ -74,7 +75,7 @@ const InviteAccept = () => {
       return (
         <div className="py-4">
           <div className="alert alert-danger mb-4">{error}</div>
-          <button className="btn btn-primary" onClick={() => navigate("/")}>
+          <button className="btn btn-primary" onClick={() => navigate(userId && userId !== "pending" && userId !== "test-user" ? `/${userId}` : "/?lp=1")}>
             ホームへ戻る
           </button>
         </div>
@@ -100,14 +101,17 @@ const InviteAccept = () => {
   };
 
   return (
-    <div className="container py-5 text-center">
+    <>
+      <Header />
+      <div className="container py-5 text-center">
       <div className="card shadow-sm mx-auto" style={{ maxWidth: "500px" }}>
         <div className="card-body p-5">
           <h1 className="h3 mb-4">家族への招待が届いています</h1>
           {renderStatus()}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 };
 

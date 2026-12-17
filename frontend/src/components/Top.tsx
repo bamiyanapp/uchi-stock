@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useUser } from "../contexts/UserContext";
 import topImage from "../assets/top.png";
 import formatBuildTime from "./formatBuildTime.js"; // symlink
@@ -7,8 +7,23 @@ import "./Top.css";
 
 function Top() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { userId, login, loading: authLoading } = useUser();
   const [isLoaded, setIsLoaded] = useState(false);
+
+  // ログイン済みならトップページを経由せず在庫一覧へ進む（issue #733）。
+  // 紹介ページを見たい場合は /?lp=1 で遷移を止める。
+  useEffect(() => {
+    if (
+      !authLoading &&
+      userId &&
+      userId !== "pending" &&
+      userId !== "test-user" &&
+      searchParams.get("lp") !== "1"
+    ) {
+      navigate(`/${userId}`, { replace: true });
+    }
+  }, [authLoading, userId, searchParams, navigate]);
 
   useEffect(() => {
     const timer = setTimeout(() => setIsLoaded(true), 100);

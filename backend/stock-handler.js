@@ -26,7 +26,9 @@ exports.addStock = async (event) => {
     await docClient.send(new PutCommand({
       TableName: HISTORY_TABLE(),
       Item: {
-        userId,
+        // userIdは在庫の所有者（読み取り側の絞り込みキー）、actorUserIdは操作者（issue #717）
+        userId: targetUserId,
+        actorUserId: userId,
         historyId,
         itemId,
         type: "purchase",
@@ -95,7 +97,8 @@ exports.consumeStock = async (event) => {
     await docClient.send(new PutCommand({
       TableName: HISTORY_TABLE(),
       Item: {
-        userId,
+        userId: targetUserId,
+        actorUserId: userId,
         historyId,
         itemId,
         type: "consumption",

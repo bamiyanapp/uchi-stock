@@ -6,7 +6,7 @@ function UserGuide() {
   return (
     <div className="container py-5">
       <header className="mb-5 d-flex align-items-center gap-3">
-        <Link to="/" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
+        <Link to="/?lp=1" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
           <ChevronLeft size={18} />
           戻る
         </Link>

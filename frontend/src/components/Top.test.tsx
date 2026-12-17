@@ -1,6 +1,6 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter, MemoryRouter } from "react-router-dom";
 import Top from "./Top";
 import { UserContext, type UserContextValue } from "../contexts/UserContext";
 
@@ -42,17 +42,30 @@ describe("Top Component", () => {
     expect(screen.getByText("利用開始")).toBeInTheDocument();
   });
 
-  it("does not redirect automatically even when userId is a real UID", async () => {
-    const contextValue = {
-      userId: "real-user-uid-123",
-      login: vi.fn(),
-      loading: false,
-    };
-    renderTop(contextValue);
+  it("ログイン済みなら自動で在庫一覧へ遷移する（issue #733）", async () => {
+    renderTop({ userId: "real-user-uid-123", login: vi.fn(), loading: false });
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/real-user-uid-123", { replace: true });
+    });
+  });
 
-    // 自動リダイレクトされないことを確認
+  it("/?lp=1 ではログイン済みでも遷移しない", async () => {
+    render(
+      <UserContext.Provider
+        value={{ userId: "real-user-uid-123", login: vi.fn(), loading: false } as unknown as UserContextValue}
+      >
+        <MemoryRouter initialEntries={["/?lp=1"]}>
+          <Top />
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(screen.getByText("利用開始")).toBeInTheDocument();
+  });
+
+  it("認証確認中は遷移しない", async () => {
+    renderTop({ userId: "real-user-uid-123", login: vi.fn(), loading: true });
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it("redirects after clicking start button when already logged in", async () => {
@@ -62,6 +75,7 @@ describe("Top Component", () => {
       loading: false,
     };
     renderTop(contextValue);
+    mockNavigate.mockClear();
 
     const startButton = screen.getByText("利用開始");
     fireEvent.click(startButton);
