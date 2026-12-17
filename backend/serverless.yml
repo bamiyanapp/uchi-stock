@@ -27,7 +27,6 @@ provider:
       statements:
         - Effect: Allow
           Action:
-            - dynamodb:Scan
             - dynamodb:Query
             - dynamodb:GetItem
             - dynamodb:PutItem
@@ -42,6 +41,17 @@ provider:
 
 custom:
   appName: uchi-stock-app
+  # 全関数で共通のCORS設定（issue #740）。各関数はcors: ${self:custom.cors}で参照する
+  cors:
+    origin: '*'
+    headers:
+      - Content-Type
+      - X-Amz-Date
+      - Authorization
+      - X-Api-Key
+      - X-Amz-Security-Token
+      - X-Amz-User-Agent
+      - x-user-id
   tableName: ${self:custom.appName}-items-v2
   stockHistoryTableName: ${self:custom.appName}-stock-history-v4
   usersTableName: ${self:custom.appName}-users-v1
@@ -66,192 +76,84 @@ functions:
       - http:
           path: items
           method: post
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   getItems:
     handler: handler.getItems
     events:
       - http:
           path: items
           method: get
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   updateItem:
     handler: handler.updateItem
     events:
       - http:
           path: items/{itemId}
           method: put
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   deleteItem:
     handler: handler.deleteItem
     events:
       - http:
           path: items/{itemId}
           method: delete
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   addStock:
     handler: handler.addStock
     events:
       - http:
           path: items/{itemId}/stock
           method: post
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   consumeStock:
     handler: handler.consumeStock
     events:
       - http:
           path: items/{itemId}/consume
           method: post
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   getConsumptionHistory:
     handler: handler.getConsumptionHistory
     events:
       - http:
           path: items/{itemId}/history
           method: get
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   getEstimatedDepletionDate:
     handler: handler.getEstimatedDepletionDate
     events:
       - http:
           path: items/{itemId}/estimate
           method: get
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   createInvitation:
     handler: handler.createInvitation
     events:
       - http:
           path: invitations
           method: post
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   acceptInvitation:
     handler: handler.acceptInvitation
     events:
       - http:
           path: invitations/accept
           method: post
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   getFamilies:
     handler: handler.getFamilies
     events:
       - http:
           path: families
           method: get
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   reportClientError:
     handler: handler.reportClientError
     events:
       - http:
           path: report-client-error
           method: post
-          cors:
-            origin: '*'
-            headers:
-              - Content-Type
-              - X-Amz-Date
-              - Authorization
-              - X-Api-Key
-              - X-Amz-Security-Token
-              - X-Amz-User-Agent
-              - x-user-id
+          cors: ${self:custom.cors}
   # CloudWatch Alarm発報時のSNS通知を受け、運用監視専用LINE Botへ通知する
   # （dev-standards/docs/ops-monitoring-pattern.md）
   opsAlert:

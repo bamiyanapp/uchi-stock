@@ -57,6 +57,7 @@ describe('うちストック API', () => {
       };
 
       ddbMock.on(PutCommand).resolves({});
+      ddbMock.on(UpdateCommand).resolves({});
 
       const result = await createItem(event);
 
@@ -209,17 +210,17 @@ describe('うちストック API', () => {
 
       expect(result.statusCode).toBe(201);
       
-      // users テーブルへの PutCommand が呼ばれたか確認
-      const userSyncCall = ddbMock.calls().find(c => 
-        c.args[0] instanceof PutCommand && 
+      // users テーブルへの条件付きUpdateCommandが呼ばれたか確認（issue #740）
+      const userSyncCall = ddbMock.calls().find(c =>
+        c.args[0] instanceof UpdateCommand &&
         c.args[0].input.TableName === USERS_TABLE
       );
       expect(userSyncCall).toBeDefined();
-      expect(userSyncCall.args[0].input.Item).toMatchObject({
-        userId: 'uid123',
-        email: 'test@example.com',
-        displayName: 'Test User',
-        photoURL: 'https://example.com/photo.jpg'
+      expect(userSyncCall.args[0].input.Key).toEqual({ userId: 'uid123' });
+      expect(userSyncCall.args[0].input.ExpressionAttributeValues).toMatchObject({
+        ':email': 'test@example.com',
+        ':displayName': 'Test User',
+        ':photoURL': 'https://example.com/photo.jpg'
       });
     });
   });
