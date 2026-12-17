@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence, type User } from 'firebase/auth';
 import { auth } from '../firebaseConfig';
 import { UserContext } from './UserContext';
@@ -33,7 +33,6 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
 
   const [userId, setUserId] = useState(isSkipAuth || isTest ? 'test-user' : 'pending');
   const [user, setUser] = useState<User | null>(null);
-  const [idToken, setIdToken] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(!isSkipAuth);
 
@@ -47,25 +46,16 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
       console.warn('[UserProvider] setPersistence failed:', error);
     });
 
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    // IDトークンはstateへ保存しない。有効期限（1時間）を過ぎても
+    // onAuthStateChangedは発火せず、失効したトークンを使い続けるため
+    // （issue #716）。取得はgetIdTokenでリクエストのたびに行う。
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setLoading(true);
       if (currentUser) {
-        try {
-          const token = await currentUser.getIdToken();
-          
-          setUser(currentUser);
-          setUserId(currentUser.uid);
-          setIdToken(token);
-        } catch (error) {
-          console.error('[UserProvider] Token error:', error);
-          // ユーザー情報は保持しつつトークンなしで続行（エラーハンドリングは各コンポーネントで行う）
-          setUser(currentUser);
-          setUserId(currentUser.uid);
-          setIdToken(null);
-        }
+        setUser(currentUser);
+        setUserId(currentUser.uid);
       } else {
         setUser(null);
-        setIdToken(null);
         setUserId('test-user');
       }
       setLoading(false);
@@ -90,28 +80,26 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
     try {
       await signOut(auth);
       setUser(null);
-      setIdToken(null);
       setUserId('test-user');
     } catch (error) {
       console.error('[UserProvider] logout error:', error);
     }
   };
 
-  const getIdTokenFunc = async () => {
+  const getIdTokenFunc = useCallback(async (forceRefresh?: boolean) => {
     if (auth.currentUser) {
-      return await auth.currentUser.getIdToken();
+      return await auth.currentUser.getIdToken(forceRefresh);
     }
     if (isSkipAuth || isTest) {
       return 'test-token';
     }
-    return idToken;
-  };
+    return null;
+  }, [isSkipAuth, isTest]);
 
   const value = {
     userId,
     setUserId,
     user,
-    idToken,
     getIdToken: getIdTokenFunc,
     loading,
     login,

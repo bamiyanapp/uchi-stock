@@ -4,34 +4,26 @@ import { useUser } from "../contexts/UserContext";
 import { ArrowLeft, Copy, Check, RefreshCw } from "lucide-react";
 import type { FamilyMember } from "../types";
 import Header from "./Header";
+import { useApi, ApiError } from "../api";
 
 const FamilyInvite = () => {
-  const { userId, getIdToken, login, loading: authLoading } = useUser();
+  const { userId, login, loading: authLoading } = useUser();
+  const apiFetch = useApi();
   const [invitationToken, setInvitationToken] = useState("");
   const [families, setFamilies] = useState<FamilyMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copySuccess, setCopySuccess] = useState("");
 
-  const API_URL = import.meta.env.VITE_API_URL || "https://u8ix9o2m78.execute-api.ap-northeast-1.amazonaws.com/dev";
-
   const fetchFamilies = useCallback(async () => {
     if (!userId || userId === 'pending' || userId === 'test-user') return;
     try {
-      const token = await getIdToken();
-      const response = await fetch(`${API_URL}/families`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setFamilies(data);
-      }
+      const data = await apiFetch<FamilyMember[]>("/families");
+      setFamilies(data);
     } catch (err) {
       console.error("Failed to fetch families", err);
     }
-  }, [userId, getIdToken, API_URL]);
+  }, [userId, apiFetch]);
 
   useEffect(() => {
     // fetchFamiliesは非同期関数で、setFamiliesの呼び出しはawait後（非同期）に発生する。
@@ -46,29 +38,16 @@ const FamilyInvite = () => {
     setError("");
     setCopySuccess("");
     try {
-      const token = await getIdToken();
-      const response = await fetch(`${API_URL}/invitations`, {
+      const data = await apiFetch<{ invitationToken: string }>("/invitations", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
       });
-
-      if (!response.ok) {
-        let errorMessage = "招待URLの発行に失敗しました";
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.message || errorMessage;
-        } catch (e) {
-          console.error("Failed to parse error response", e);
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data = await response.json();
       setInvitationToken(data.invitationToken);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message =
+        err instanceof ApiError && err.message !== `HTTP ${err.status}`
+          ? err.message
+          : "招待URLの発行に失敗しました";
+      setError(message);
     } finally {
       setLoading(false);
     }

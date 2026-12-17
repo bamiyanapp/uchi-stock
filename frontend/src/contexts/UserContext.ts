@@ -5,8 +5,7 @@ export interface UserContextValue {
   userId: string;
   setUserId: (userId: string) => void;
   user: User | null;
-  idToken: string | null;
-  getIdToken: () => Promise<string | null>;
+  getIdToken: (forceRefresh?: boolean) => Promise<string | null>;
   loading: boolean;
   login: () => Promise<User | null>;
   logout: () => Promise<void>;

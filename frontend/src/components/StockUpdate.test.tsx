@@ -17,7 +17,7 @@ vi.mock('lucide-react', () => ({
 
 const mockUser = {
   userId: 'test-user',
-  idToken: 'mock-token',
+  getIdToken: vi.fn().mockResolvedValue('mock-token'),
 } as unknown as UserContextValue;
 
 const mockItem = {

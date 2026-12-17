@@ -35,6 +35,39 @@ exports.createInvitation = async (event) => {
 };
 
 /**
+ * 招待の内容を確認する（issue #727）。受諾前に招待者を表示するための
+ * 読み取り専用APIで、招待は消費しない。メールアドレスは返さない。
+ */
+exports.getInvitation = async (event) => {
+  try {
+    const userId = await getUserId(event);
+    if (userId === "test-user") {
+      throw new HttpError(403, "Guest users cannot view invitations");
+    }
+    const invitationToken = validateInvitationToken(event.pathParameters?.token);
+    const { Item: invitation } = await docClient.send(new GetCommand({
+      TableName: INVITATIONS_TABLE(),
+      Key: { invitationToken },
+    }));
+    if (!invitation || invitation.expiresAt <= Math.floor(Date.now() / 1000)) {
+      throw new HttpError(404, "Invitation not found or expired");
+    }
+    const { Item: inviter } = await docClient.send(new GetCommand({
+      TableName: USERS_TABLE(),
+      Key: { userId: invitation.inviterUserId },
+    }));
+    return jsonResponse(200, {
+      inviterDisplayName: inviter?.displayName || "Unknown User",
+      inviterPhotoURL: inviter?.photoURL || null,
+      isOwnInvitation: invitation.inviterUserId === userId,
+      expiresAt: invitation.expiresAt,
+    });
+  } catch (error) {
+    return errorResponse(error, "getInvitation");
+  }
+};
+
+/**
  * 招待を受諾し、家族登録を行う。
  */
 exports.acceptInvitation = async (event) => {

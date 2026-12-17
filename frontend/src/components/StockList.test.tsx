@@ -12,7 +12,6 @@ globalThis.fetch = fetchMock as unknown as typeof fetch;
 const context = (userId: string): UserContextValue => ({
   userId,
   setUserId: vi.fn(),
-  idToken: "test-token",
   user: { username: "me" } as unknown as UserContextValue["user"],
   getIdToken: vi.fn().mockResolvedValue("test-token"),
   login: vi.fn(),

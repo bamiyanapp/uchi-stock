@@ -20,6 +20,7 @@ exports.getEstimatedDepletionDate = stockHandler.getEstimatedDepletionDate;
 
 exports.createInvitation = familyHandler.createInvitation;
 exports.acceptInvitation = familyHandler.acceptInvitation;
+exports.getInvitation = familyHandler.getInvitation;
 exports.getFamilies = familyHandler.getFamilies;
 
 exports.opsAlert = opsAlertHandler.opsAlert;
