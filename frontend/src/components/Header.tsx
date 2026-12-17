@@ -46,7 +46,7 @@ const Header = () => {
         </div>
 
         <div className="header-center">
-          <Link to="/" className="text-decoration-none">
+          <Link to="/?lp=1" className="text-decoration-none">
             <span className="h4 m-0 fw-bold text-primary">うちストック</span>
           </Link>
         </div>

@@ -1,4 +1,4 @@
-const { GetCommand, PutCommand, DeleteCommand, QueryCommand } = require("@aws-sdk/lib-dynamodb");
+const { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } = require("@aws-sdk/lib-dynamodb");
 const crypto = require("crypto");
 const { docClient, USERS_TABLE, FAMILIES_TABLE, INVITATIONS_TABLE } = require("./db-client");
 const { jsonResponse, HttpError, parseJsonBody, errorResponse } = require("./http-helpers");
@@ -11,6 +11,9 @@ const { validateInvitationToken } = require("./validators");
 exports.createInvitation = async (event) => {
   try {
     const userId = await getUserId(event);
+    if (userId === "test-user") {
+      throw new HttpError(403, "Guest users cannot create invitations");
+    }
     const invitationToken = crypto.randomUUID();
     const now = new Date();
     const expiresAt = Math.floor(now.getTime() / 1000) + (24 * 60 * 60); // 24時間後
@@ -37,6 +40,9 @@ exports.createInvitation = async (event) => {
 exports.acceptInvitation = async (event) => {
   try {
     const userId = await getUserId(event);
+    if (userId === "test-user") {
+      throw new HttpError(403, "Guest users cannot accept invitations");
+    }
     const body = parseJsonBody(event);
     const invitationToken = validateInvitationToken(body.invitationToken);
 
@@ -46,7 +52,8 @@ exports.acceptInvitation = async (event) => {
       Key: { invitationToken },
     }));
 
-    if (!invitation) {
+    // TTL削除は期限から遅れることがあるため、期限をコードでも確認する（issue #722）
+    if (!invitation || invitation.expiresAt <= Math.floor(Date.now() / 1000)) {
       throw new HttpError(404, "Invitation not found or expired");
     }
 
@@ -57,33 +64,34 @@ exports.acceptInvitation = async (event) => {
 
     const now = new Date().toISOString();
 
-    // 双方向の家族関係を登録。
-    // 将来的な改善点（docs/internal-design.md「3. データベース整合性」）: DynamoDB Transactionsへの移行を検討する
-    await docClient.send(new PutCommand({
-      TableName: FAMILIES_TABLE(),
-      Item: {
-        userId: userId,
-        familyUserId: inviterUserId,
-        relationType: "member",
-        createdAt: now,
-      },
-    }));
-
-    await docClient.send(new PutCommand({
-      TableName: FAMILIES_TABLE(),
-      Item: {
-        userId: inviterUserId,
-        familyUserId: userId,
-        relationType: "member",
-        createdAt: now,
-      },
-    }));
-
-    // 招待情報の削除
-    await docClient.send(new DeleteCommand({
-      TableName: INVITATIONS_TABLE(),
-      Key: { invitationToken },
-    }));
+    // 招待の消費と双方向の家族関係登録を1トランザクションにする（issue #722）。
+    // 同じ招待の二重受諾・期限切れ受諾・片方向だけの関係を防ぐ。
+    try {
+      await docClient.send(new TransactWriteCommand({
+        TransactItems: [
+          { Delete: {
+            TableName: INVITATIONS_TABLE(),
+            Key: { invitationToken },
+            ConditionExpression: "attribute_exists(invitationToken) AND expiresAt > :now",
+            ExpressionAttributeValues: { ":now": Math.floor(Date.now() / 1000) },
+          } },
+          { Put: {
+            TableName: FAMILIES_TABLE(),
+            Item: { userId, familyUserId: inviterUserId, relationType: "member", createdAt: now },
+          } },
+          { Put: {
+            TableName: FAMILIES_TABLE(),
+            Item: { userId: inviterUserId, familyUserId: userId, relationType: "member", createdAt: now },
+          } },
+        ],
+      }));
+    } catch (error) {
+      const reasons = error.CancellationReasons || [];
+      if (error.name === "TransactionCanceledException" && reasons[0]?.Code === "ConditionalCheckFailed") {
+        throw new HttpError(404, "Invitation not found or expired");
+      }
+      throw error;
+    }
 
     return jsonResponse(200, { message: "Family registration successful", familyUserId: inviterUserId });
   } catch (error) {

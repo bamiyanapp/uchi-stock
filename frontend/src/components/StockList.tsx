@@ -24,13 +24,15 @@ function StockList({
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [families, setFamilies] = useState<FamilyMember[]>([]);
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(propUserId || null);
+  // 選択中の在庫は導出値にする（propからstateへの同期をやめる。issue #719）
+  const [selectedOverride, setSelectedOverride] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [newItemName, setNewItemName] = useState("");
   const [newItemUnit, setNewItemUnit] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   const { userId, idToken, user } = useUser();
+  const selectedUserId = selectedOverride ?? propUserId ?? (userId !== 'pending' ? userId : null);
 
   const getHeaders = useCallback((): Record<string, string> | null => {
     if (isDemo) {
@@ -63,20 +65,15 @@ function StockList({
   }, [getHeaders]);
 
   useEffect(() => {
-    if (propUserId) {
-      // propUserIdをそのままstateへ同期しており、react-hooks/set-state-in-effectが
-      // 指摘する「propからstateを直接同期する」パターンに本当に該当する。ただし
-      // propUserIdは呼び出し元（Home.jsx）でマウント時に一度確定した後は
-      // 変化しない運用のため実害は無い。将来的にはpropUserId ?? 内部stateの
-      // 導出計算へリファクタする余地があるが、挙動変更を伴うため本対応の
-      // スコープ外とする（issue #253参照）
+    // 家族一覧はpropUserIdの有無と無関係に取得する。Homeは常にpropUserIdを
+    // 渡すため、旧条件では一度も取得されず切替UIが表示されなかった（issue #719）。
+    // デモ・ゲスト・認証確定前は呼ばない。
+    if (!isDemo && userId && userId !== 'pending' && userId !== 'test-user') {
+      // fetchItemsと同じマウント時fetchパターン（setStateはawait後）。issue #253参照
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedUserId(propUserId);
-    } else if (userId && userId !== 'pending') {
-      setSelectedUserId(userId);
       fetchFamilies();
     }
-  }, [propUserId, userId, fetchFamilies]);
+  }, [isDemo, userId, fetchFamilies]);
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('sv-SE');
@@ -251,7 +248,7 @@ function StockList({
           families={families}
           selectedUserId={selectedUserId}
           ownUserId={userId}
-          onSelect={setSelectedUserId}
+          onSelect={setSelectedOverride}
         />
 
         <div className="row mb-4 g-3">

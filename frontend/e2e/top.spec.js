@@ -23,8 +23,9 @@ test.describe('Top Page and Demo Mode', () => {
     const backButton = page.locator('a:has-text("戻る")');
     await backButton.waitFor({ state: 'visible' });
     await backButton.click();
-    
-    await expect(page).toHaveURL(/\/$/);
+
+    // 戻り先は紹介ページ表示を止めるための /?lp=1（issue #733）
+    await expect(page).toHaveURL(/\/\?lp=1$/);
     await expect(page.getByText('利用開始')).toBeVisible();
   });
 
@@ -76,8 +77,9 @@ test.describe('Top Page and Demo Mode', () => {
     const logoLink = page.locator('header a:has-text("うちストック")');
     await logoLink.waitFor({ state: 'visible' });
     await logoLink.click();
-    
-    await expect(page).toHaveURL(/\/$/);
+
+    // ロゴの戻り先は紹介ページ表示を止めるための /?lp=1（issue #733）
+    await expect(page).toHaveURL(/\/\?lp=1$/);
     await expect(page.getByText('利用開始')).toBeVisible();
   });
 });

@@ -4,8 +4,8 @@ import {
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
-  DeleteCommand,
   QueryCommand,
+  TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { createInvitation, acceptInvitation, getFamilies } from './family-handler';
 
@@ -43,19 +43,25 @@ describe('family-handler（issue #737）', () => {
 
   it('acceptInvitation: 双方向の家族関係を登録し、招待を削除する', async () => {
     ddbMock.on(GetCommand).resolves({
-      Item: { invitationToken: 'tok', inviterUserId: 'user-1' },
+      Item: {
+        invitationToken: 'tok',
+        inviterUserId: 'user-1',
+        expiresAt: Math.floor(Date.now() / 1000) + 3600,
+      },
     });
-    ddbMock.on(PutCommand).resolves({});
-    ddbMock.on(DeleteCommand).resolves({});
+    ddbMock.on(TransactWriteCommand).resolves({});
     const result = await acceptInvitation(event('user-2', { invitationToken: 'tok' }));
     expect(result.statusCode).toBe(200);
     expect(JSON.parse(result.body).familyUserId).toBe('user-1');
-    const puts = ddbMock.commandCalls(PutCommand).map((c) => c.args[0].input.Item);
-    expect(puts).toEqual([
+    // 招待削除＋双方向Putは1トランザクションで行う（issue #722）
+    const transactItems = ddbMock.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems;
+    expect(transactItems).toHaveLength(3);
+    expect(transactItems[0].Delete.Key).toEqual({ invitationToken: 'tok' });
+    expect(transactItems.slice(1).map((item) => item.Put.Item)).toEqual([
       expect.objectContaining({ userId: 'user-2', familyUserId: 'user-1' }),
       expect.objectContaining({ userId: 'user-1', familyUserId: 'user-2' }),
     ]);
-    expect(ddbMock.commandCalls(DeleteCommand)).toHaveLength(1);
+    expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
   });
 
   it('acceptInvitation: 招待が無ければ404', async () => {
@@ -67,7 +73,7 @@ describe('family-handler（issue #737）', () => {
 
   it('acceptInvitation: 自分自身の招待は400', async () => {
     ddbMock.on(GetCommand).resolves({
-      Item: { invitationToken: 'tok', inviterUserId: 'user-1' },
+      Item: { invitationToken: 'tok', inviterUserId: 'user-1', expiresAt: Math.floor(Date.now() / 1000) + 3600 },
     });
     const result = await acceptInvitation(event('user-1', { invitationToken: 'tok' }));
     expect(result.statusCode).toBe(400);

@@ -25,7 +25,7 @@ describe("Header Component", () => {
     renderHeader();
     const titleLink = screen.getByRole("link", { name: /うちストック/i });
     expect(titleLink).toBeInTheDocument();
-    expect(titleLink.getAttribute("href")).toBe("/");
+    expect(titleLink.getAttribute("href")).toBe("/?lp=1");
   });
 
   it("displays login button when not logged in", () => {

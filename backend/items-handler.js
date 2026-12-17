@@ -38,6 +38,7 @@ exports.createItem = async (event) => {
       TableName: HISTORY_TABLE(),
       Item: {
         userId,
+        actorUserId: userId,
         historyId: crypto.randomUUID(),
         itemId,
         type: "creation",
@@ -152,7 +153,8 @@ exports.updateItem = async (event) => {
     await docClient.send(new PutCommand({
       TableName: HISTORY_TABLE(),
       Item: {
-        userId,
+        userId: targetUserId,
+        actorUserId: userId,
         historyId: crypto.randomUUID(),
         itemId,
         type: "update",

@@ -216,7 +216,8 @@ graph TD
 | :--- | :--- | :--- | :--- |
 | itemId | String | Partition Key | 品目ID |
 | date | String | Sort Key | 日付 (ISO8601) |
-| userId | String | - | ログインユーザーID |
+| userId | String | - | 在庫の所有者のユーザーID（履歴の読み取りはこの値で絞り込む） |
+| actorUserId | String | - | 実際に操作したユーザーID（家族が記録した場合は所有者と異なる。issue #717） |
 | historyId | String | - | 履歴の一意識別子 (UUID) |
 | type | String | - | 履歴の種類（"creation", "purchase", "consumption", "update"） |
 | quantity | Number | - | 数量 |

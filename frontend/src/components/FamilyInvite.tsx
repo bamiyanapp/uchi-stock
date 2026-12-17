@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { useUser } from "../contexts/UserContext";
 import { ArrowLeft, Copy, Check, RefreshCw } from "lucide-react";
 import type { FamilyMember } from "../types";
+import Header from "./Header";
 
 const FamilyInvite = () => {
-  const { userId, getIdToken } = useUser();
+  const { userId, getIdToken, login, loading: authLoading } = useUser();
   const [invitationToken, setInvitationToken] = useState("");
   const [families, setFamilies] = useState<FamilyMember[]>([]);
   const [loading, setLoading] = useState(false);
@@ -15,7 +16,7 @@ const FamilyInvite = () => {
   const API_URL = import.meta.env.VITE_API_URL || "https://u8ix9o2m78.execute-api.ap-northeast-1.amazonaws.com/dev";
 
   const fetchFamilies = useCallback(async () => {
-    if (!userId || userId === 'pending') return;
+    if (!userId || userId === 'pending' || userId === 'test-user') return;
     try {
       const token = await getIdToken();
       const response = await fetch(`${API_URL}/families`, {
@@ -83,10 +84,29 @@ const FamilyInvite = () => {
     setTimeout(() => setCopySuccess(""), 3000);
   };
 
+  const isLoggedIn = Boolean(userId) && userId !== "pending" && userId !== "test-user";
+
+  if (!authLoading && !isLoggedIn) {
+    return (
+      <>
+        <Header />
+        <div className="container py-4 text-center">
+          <h1 className="h3 mb-4">家族を招待・管理</h1>
+          <p className="mb-4">家族の招待・管理にはログインが必要です。</p>
+          <button className="btn btn-primary btn-lg" onClick={() => login()}>
+            Googleでログインする
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <div className="container py-4">
+    <>
+      <Header />
+      <div className="container py-4">
       <div className="d-flex align-items-center mb-4">
-        <Link to="/" className="btn btn-outline-secondary d-flex align-items-center gap-2 me-3">
+        <Link to={`/${userId}`} className="btn btn-outline-secondary d-flex align-items-center gap-2 me-3">
           <ArrowLeft size={18} />
           戻る
         </Link>
@@ -175,7 +195,8 @@ const FamilyInvite = () => {
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 };
 
