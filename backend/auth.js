@@ -1,4 +1,4 @@
-const { GetCommand, PutCommand } = require("@aws-sdk/lib-dynamodb");
+const { GetCommand, UpdateCommand } = require("@aws-sdk/lib-dynamodb");
 const firebaseApp = require('firebase-admin/app');
 const firebaseAuth = require('firebase-admin/auth');
 const { docClient, USERS_TABLE, FAMILIES_TABLE } = require("./db-client");
@@ -55,21 +55,46 @@ const verifyFirebaseToken = async (token) => {
 
 /**
  * ユーザー情報を同期する。
+ * 認証済みリクエストのたびに無条件で書き込むと、表示だけでも書き込みが発生する。
+ * プロフィールが変わった場合、または前回同期から24時間以上経った場合だけ、
+ * 条件付き更新で書き込む（issue #740）。条件不成立は正常として無視する。
  */
 const syncUserInfo = async (userInfo) => {
   if (!userInfo || !userInfo.userId) return;
 
+  const now = new Date();
+  const staleBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   try {
-    const now = new Date().toISOString();
-    await docClient.send(new PutCommand({
+    await docClient.send(new UpdateCommand({
       TableName: USERS_TABLE(),
-      Item: {
-        ...userInfo,
-        updatedAt: now,
+      Key: { userId: userInfo.userId },
+      UpdateExpression:
+        'SET email = :email, displayName = :displayName, photoURL = :photoURL, updatedAt = :updatedAt',
+      ConditionExpression: [
+        'attribute_not_exists(userId)',
+        'attribute_not_exists(email)',
+        'email <> :email',
+        'attribute_not_exists(displayName)',
+        'displayName <> :displayName',
+        'attribute_not_exists(photoURL)',
+        'photoURL <> :photoURL',
+        'attribute_not_exists(updatedAt)',
+        'updatedAt < :staleBefore',
+      ].join(' OR '),
+      ExpressionAttributeValues: {
+        ':email': userInfo.email ?? null,
+        ':displayName': userInfo.displayName ?? null,
+        ':photoURL': userInfo.photoURL ?? null,
+        ':updatedAt': now.toISOString(),
+        ':staleBefore': staleBefore,
       },
     }));
     console.log(`[syncUserInfo] User synced: ${userInfo.userId} (${userInfo.email || 'N/A'})`);
   } catch (error) {
+    if (error.name === 'ConditionalCheckFailedException') {
+      // プロフィール不変かつ24時間以内の再同期。書き込み不要のため正常終了する
+      return;
+    }
     console.error(`[syncUserInfo] Failed to sync user info for ${userInfo.userId}:`, error.message);
     // ユーザー同期の失敗はAPI全体の失敗とはしない（可用性優先）
   }
