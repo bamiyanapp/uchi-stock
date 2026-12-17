@@ -17,6 +17,8 @@ const strictFiles = [
   "db-client.js",
   "dynamo-client.js",
   "stock-logic.js",
+  "client-error-handler.js",
+  "ops-alert-handler.js",
 ];
 
 module.exports = [

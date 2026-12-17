@@ -4,6 +4,7 @@ const stockLogic = require("./stock-logic");
 const { docClient, ITEMS_TABLE, HISTORY_TABLE } = require("./db-client");
 const { jsonResponse, HttpError, requireItemId, parseJsonBody, errorResponse } = require("./http-helpers");
 const { getUserId, resolveAuthorizedTargetUserId } = require("./auth");
+const { validateQuantity, validateMemo, validateDate } = require("./validators");
 
 /**
  * 在庫を追加する。
@@ -14,11 +15,9 @@ exports.addStock = async (event) => {
     const targetUserId = await resolveAuthorizedTargetUserId(event, userId, "You do not have permission to add stock.");
     const itemId = requireItemId(event);
     const body = parseJsonBody(event);
-    const { quantity, date, memo } = body;
-
-    if (!quantity || quantity <= 0) {
-      throw new HttpError(400, "Positive quantity is required");
-    }
+    const quantity = validateQuantity(body.quantity);
+    const date = validateDate(body.date);
+    const memo = validateMemo(body.memo);
 
     const now = new Date().toISOString();
     const historyId = crypto.randomUUID();
@@ -85,11 +84,9 @@ exports.consumeStock = async (event) => {
     const targetUserId = await resolveAuthorizedTargetUserId(event, userId, "You do not have permission to consume stock.");
     const itemId = requireItemId(event);
     const body = parseJsonBody(event);
-    const { quantity, date, memo } = body;
-
-    if (!quantity || quantity <= 0) {
-      throw new HttpError(400, "Positive quantity is required");
-    }
+    const quantity = validateQuantity(body.quantity);
+    const date = validateDate(body.date);
+    const memo = validateMemo(body.memo);
 
     const now = new Date().toISOString();
     const historyId = crypto.randomUUID();

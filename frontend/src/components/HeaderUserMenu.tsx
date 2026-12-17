@@ -26,7 +26,11 @@ export default function HeaderUserMenu({
   onLogout,
 }: HeaderUserMenuProps) {
   if (authLoading) {
-    return <div className="spinner-border spinner-border-sm text-secondary" role="status"></div>;
+    return (
+      <div className="spinner-border spinner-border-sm text-secondary" role="status">
+        <span className="visually-hidden">読み込み中...</span>
+      </div>
+    );
   }
 
   if (!user) {

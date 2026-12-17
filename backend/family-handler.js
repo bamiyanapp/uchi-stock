@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const { docClient, USERS_TABLE, FAMILIES_TABLE, INVITATIONS_TABLE } = require("./db-client");
 const { jsonResponse, HttpError, parseJsonBody, errorResponse } = require("./http-helpers");
 const { getUserId } = require("./auth");
+const { validateInvitationToken } = require("./validators");
 
 /**
  * 招待URL用のトークンを発行する。
@@ -37,10 +38,7 @@ exports.acceptInvitation = async (event) => {
   try {
     const userId = await getUserId(event);
     const body = parseJsonBody(event);
-    const { invitationToken } = body;
-    if (!invitationToken) {
-      throw new HttpError(400, "invitationToken is required");
-    }
+    const invitationToken = validateInvitationToken(body.invitationToken);
 
     // 招待情報の取得
     const { Item: invitation } = await docClient.send(new GetCommand({

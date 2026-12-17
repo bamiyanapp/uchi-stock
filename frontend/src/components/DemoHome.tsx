@@ -72,7 +72,6 @@ function DemoHome() {
 
         <StockList
           isDemo={true}
-          showDebug={false}
           selectedDate={selectedDate}
           onDateChange={setSelectedDate}
         />

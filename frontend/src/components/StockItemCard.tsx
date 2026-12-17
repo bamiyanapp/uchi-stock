@@ -71,6 +71,7 @@ export default function StockItemCard({ item, selectedDate, linkUserId, onDelete
               onClick={() => onDelete(item.itemId)}
               className="btn btn-sm btn-outline-danger border-0 opacity-50 hover-opacity-100"
               title="品目を削除"
+              aria-label={`${item.name}を削除`}
             >
               <Trash2 size={16} />
             </button>

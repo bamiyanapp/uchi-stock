@@ -23,8 +23,7 @@ const ItemDetail = () => {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
-  const authContext = useUser() || {};
-  const { userId = 'pending', idToken = null, user = null } = authContext;
+  const { userId, idToken, user } = useUser();
 
   const homePath = userId && userId !== 'test-user' && userId !== 'pending' ? `/${userId}` : "/";
 

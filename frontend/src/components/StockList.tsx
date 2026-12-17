@@ -11,7 +11,6 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "https://b974xlcqia.execute
 interface StockListProps {
   userId?: string;
   isDemo?: boolean;
-  showDebug?: boolean;
   onDateChange?: (date: Date) => void;
   selectedDate: Date;
 }

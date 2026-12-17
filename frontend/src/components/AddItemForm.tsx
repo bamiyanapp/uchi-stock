@@ -33,6 +33,7 @@ export default function AddItemForm({
               placeholder="例: トイレットペーパー"
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
+              maxLength={100}
               required
             />
           </div>
@@ -45,6 +46,7 @@ export default function AddItemForm({
               placeholder="例: ロール、袋、個"
               value={newItemUnit}
               onChange={(e) => setNewItemUnit(e.target.value)}
+              maxLength={20}
               required
             />
           </div>

@@ -117,6 +117,7 @@ const FamilyInvite = () => {
                   className="form-control" 
                   value={invitationUrl} 
                   readOnly 
+                  aria-label="招待URL"
                 />
                 <button 
                   className="btn btn-outline-primary d-flex align-items-center gap-1" 
@@ -126,7 +127,7 @@ const FamilyInvite = () => {
                   コピー
                 </button>
               </div>
-              {copySuccess && <div className="text-success small mb-3">{copySuccess}</div>}
+              {copySuccess && <div className="text-success small mb-3" role="status">{copySuccess}</div>}
               <button 
                 className="btn btn-link btn-sm p-0 d-flex align-items-center gap-1" 
                 onClick={() => setInvitationToken("")}

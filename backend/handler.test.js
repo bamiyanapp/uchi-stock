@@ -141,7 +141,7 @@ describe('うちストック API', () => {
       };
       const result = await createItem(event);
       expect(result.statusCode).toBe(400);
-      expect(JSON.parse(result.body).message).toBe('Name and unit are required');
+      expect(JSON.parse(result.body).message).toBe('unit must be a string of 1 to 20 characters');
     });
 
     it('should return 500 if dynamoDB fails', async () => {
@@ -949,6 +949,27 @@ describe('うちストック API', () => {
       const result = await reportClientError({});
 
       expect(result.statusCode).toBe(400);
+    });
+  });
+  describe('入力検証 (issue #718)', () => {
+    it('quantityが文字列の場合は400を返し、DynamoDBへ書き込まない', async () => {
+      const result = await addStock({
+        headers: { 'x-user-id': TEST_USER },
+        pathParameters: { itemId: 'item-1' },
+        body: JSON.stringify({ quantity: '5' }),
+      });
+      expect(result.statusCode).toBe(400);
+      expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
+      expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(0);
+    });
+
+    it('nameが空白のみの場合は400を返し、DynamoDBへ書き込まない', async () => {
+      const result = await createItem({
+        headers: { 'x-user-id': TEST_USER },
+        body: JSON.stringify({ name: '   ', unit: '個' }),
+      });
+      expect(result.statusCode).toBe(400);
+      expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
     });
   });
 });
