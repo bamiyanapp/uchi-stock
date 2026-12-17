@@ -50,7 +50,7 @@ const ItemDetail = () => {
       const res = await fetch(url.toString(), { headers });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        console.error(`Failed to fetch ${errorLabel}:`, data.error);
+        console.error(`Failed to fetch ${errorLabel}:`, data.message);
         return null;
       }
       return await res.json();

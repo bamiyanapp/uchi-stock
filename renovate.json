@@ -1,11 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
-  ],
-  "git-submodules": {
-    "enabled": true
-  },
+  "description": "dev-standardsの共有プリセット（default.json。minimumReleaseAge・lockFileMaintenance・rebaseWhen・semanticCommits・stylelintのグループ化・git-submodules）を継承する。プリセットはdev-standardsの既定ブランチの最新を読むため、dev-standards側の変更は即時に反映される。ここにはuchi-stock固有の設定（self_refの検知と束ね・semantic-releaseとnodeの保留）だけを書く",
+  "extends": ["github>bamiyanapp/dev-standards"],
   "packageRules": [
     {
       "description": "uses:行（github-actions）とself_ref:行（下のcustomManager）を、同じPRで同じバージョンへ更新する（issue #781）。",

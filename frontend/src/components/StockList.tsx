@@ -115,7 +115,7 @@ function StockList({
       
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `HTTP ${response.status}`);
+        throw new Error(errorData.message || `HTTP ${response.status}`);
       }
 
       const data = await response.json();
@@ -178,7 +178,7 @@ function StockList({
         fetchItems();
       } else {
         const errorData = await response.json().catch(() => ({}));
-        alert(`削除に失敗しました: ${errorData.error || 'Unknown error'}`);
+        alert(`削除に失敗しました: ${errorData.message || 'Unknown error'}`);
       }
     } catch (error) {
       console.error("Error deleting item:", error);
@@ -229,7 +229,7 @@ function StockList({
       } else {
         const data = await response.json();
         console.error('[StockList] handleAddItem: Error', data);
-        const detail = data.error ? `\n詳細: ${data.error}` : "";
+        const detail = data.detail ? `\n詳細: ${data.detail}` : "";
         alert(`エラー (${response.status}): ${data.message}${detail}`);
       }
     } catch (error) {
