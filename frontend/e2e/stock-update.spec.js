@@ -37,11 +37,13 @@ test.describe('Stock Update Page', () => {
     await expect(page.getByText('トイレットペーパー')).toBeVisible();
 
     // Enter consumption
-    const consumptionInput = page.locator('input[type="number"]').first();
+    // 在庫数の直接修正欄（#direct-stock-input）もnumber入力のため、
+    // first/lastではなくidで消費・購入欄を指定する（issue #729）
+    const consumptionInput = page.locator('#consumption-input');
     await consumptionInput.fill('2');
 
     // Enter purchase
-    const purchaseInput = page.locator('input[type="number"]').last();
+    const purchaseInput = page.locator('#purchase-input');
     await purchaseInput.fill('12');
 
     // Enter memo
