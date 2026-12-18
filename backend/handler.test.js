@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
-import { DynamoDBDocumentClient, PutCommand, UpdateCommand, GetCommand, QueryCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, PutCommand, UpdateCommand, GetCommand, QueryCommand, DeleteCommand, BatchWriteCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { createRequire } from 'node:module';
 import {
   createItem,
@@ -277,12 +277,18 @@ describe('うちストック API', () => {
         pathParameters: { itemId: 'item-1' },
         body: JSON.stringify({ name: 'Updated Name', currentStock: 10 }),
       };
-      ddbMock.on(UpdateCommand).resolves({ Attributes: { name: 'Updated Name', currentStock: 10 } });
+      // ALL_OLD（変更前）を返す
+      ddbMock.on(UpdateCommand).resolves({ Attributes: { name: 'Old Name', currentStock: 4 } });
+      ddbMock.on(PutCommand).resolves({});
 
       const result = await updateItem(event);
       expect(result.statusCode).toBe(200);
       const body = JSON.parse(result.body);
       expect(body.name).toBe('Updated Name');
+      expect(body.currentStock).toBe(10);
+      const history = ddbMock.commandCalls(PutCommand).map((c) => c.args[0].input.Item)
+        .find((item) => item.type === 'update');
+      expect(history).toMatchObject({ quantity: 6, newStock: 10 });
       expect(body.updatedAt).toBe('2023-01-01T12:00:00.000Z');
     });
 
@@ -315,6 +321,7 @@ describe('うちストック API', () => {
         pathParameters: { itemId: 'item-1' },
       };
       ddbMock.on(DeleteCommand).resolves({});
+      ddbMock.on(QueryCommand).resolves({ Items: [] });
 
       const result = await deleteItem(event);
       expect(result.statusCode).toBe(204);
@@ -329,6 +336,77 @@ describe('うちストック API', () => {
       const result = await deleteItem(event);
       expect(result.statusCode).toBe(500);
     });
+
+    // issue #720: 家族の在庫への品目追加・家族品目の削除
+    it('家族権限ありでPOST /items?userId=すると所有者のキーで保存される', async () => {
+      process.env.FAMILIES_TABLE_NAME = 'families';
+      ddbMock.on(GetCommand).resolves({ Item: { userId: 'me', familyUserId: 'family-1' } });
+      ddbMock.on(PutCommand).resolves({});
+      const result = await createItem({
+        headers: { 'x-user-id': 'me' },
+        queryStringParameters: { userId: 'family-1' },
+        body: JSON.stringify({ name: 'Test Item', unit: 'pcs' }),
+      });
+      expect(result.statusCode).toBe(201);
+      expect(JSON.parse(result.body).userId).toBe('family-1');
+      const puts = ddbMock.commandCalls(PutCommand).map((c) => c.args[0].input.Item);
+      expect(puts[0].userId).toBe('family-1');
+      expect(puts[1]).toMatchObject({ userId: 'family-1', actorUserId: 'me', type: 'creation' });
+    });
+
+    it('家族権限なしでPOST /items?userId=すると403で保存しない', async () => {
+      process.env.FAMILIES_TABLE_NAME = 'families';
+      ddbMock.on(GetCommand).resolves({});
+      ddbMock.on(PutCommand).resolves({});
+      const result = await createItem({
+        headers: { 'x-user-id': 'me' },
+        queryStringParameters: { userId: 'stranger' },
+        body: JSON.stringify({ name: 'Test Item', unit: 'pcs' }),
+      });
+      expect(result.statusCode).toBe(403);
+      expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
+    });
+
+    it('DELETEに他人のuserIdを付けると403で削除が呼ばれない', async () => {
+      ddbMock.on(DeleteCommand).resolves({});
+      const result = await deleteItem({
+        headers: { 'x-user-id': 'me' },
+        pathParameters: { itemId: 'item-1' },
+        queryStringParameters: { userId: 'family-1' },
+      });
+      expect(result.statusCode).toBe(403);
+      expect(JSON.parse(result.body).message).toBe('Only the owner can delete this item');
+      expect(ddbMock.commandCalls(DeleteCommand)).toHaveLength(0);
+    });
+
+    it('存在しない品目のDELETEは404', async () => {
+      const error = new Error('conditional');
+      error.name = 'ConditionalCheckFailedException';
+      ddbMock.on(DeleteCommand).rejects(error);
+      const result = await deleteItem({
+        headers: { 'x-user-id': TEST_USER },
+        pathParameters: { itemId: 'missing' },
+      });
+      expect(result.statusCode).toBe(404);
+    });
+
+    it('削除時に履歴も25件ずつバッチ削除される', async () => {
+      ddbMock.on(DeleteCommand).resolves({});
+      const history = Array.from({ length: 26 }, (_, i) => ({
+        itemId: 'item-1', date: `2023-01-01T00:00:${String(i).padStart(2, '0')}.000Z`,
+      }));
+      ddbMock.on(QueryCommand).resolves({ Items: history });
+      ddbMock.on(BatchWriteCommand).resolves({});
+      const result = await deleteItem({
+        headers: { 'x-user-id': TEST_USER },
+        pathParameters: { itemId: 'item-1' },
+      });
+      expect(result.statusCode).toBe(204);
+      const batches = ddbMock.commandCalls(BatchWriteCommand);
+      expect(batches).toHaveLength(2);
+      const sizes = batches.map((c) => Object.values(c.args[0].input.RequestItems)[0].length);
+      expect(sizes).toEqual([25, 1]);
+    });
   });
 
   describe('addStock', () => {
@@ -339,19 +417,21 @@ describe('うちストック API', () => {
         body: JSON.stringify({ quantity: 5, memo: 'Buy' }),
       };
 
-      ddbMock.on(PutCommand).resolves({});
-      ddbMock.on(UpdateCommand).resolves({ Attributes: { userId: TEST_USER, itemId: 'item-1', currentStock: 5 } });
+      ddbMock.on(TransactWriteCommand).resolves({});
+      ddbMock.on(GetCommand).resolves({ Item: { userId: TEST_USER, itemId: 'item-1', currentStock: 5 } });
 
       const result = await addStock(event);
 
       expect(result.statusCode).toBe(200);
       expect(JSON.parse(result.body).updatedAt).toBe('2023-01-01T12:00:00.000Z');
-      
-      const putCall = ddbMock.calls().find(c => c.args[0] instanceof PutCommand);
-      expect(putCall.args[0].input.Item.userId).toBe(TEST_USER);
-      
-      const updateCall = ddbMock.calls().find(c => c.args[0] instanceof UpdateCommand);
-      expect(updateCall.args[0].input.Key.userId).toBe(TEST_USER);
+
+      // 履歴追加と在庫更新は1トランザクション（issue #721）
+      const transactItems = ddbMock.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems;
+      expect(transactItems).toHaveLength(2);
+      expect(transactItems[0].Put.Item.userId).toBe(TEST_USER);
+      expect(transactItems[0].Put.ConditionExpression).toBe('attribute_not_exists(itemId)');
+      expect(transactItems[1].Update.Key.userId).toBe(TEST_USER);
+      expect(transactItems[1].Update.ConditionExpression).toBe('attribute_exists(itemId)');
     });
 
     it('should return 400 if quantity is missing or invalid', async () => {
@@ -365,7 +445,7 @@ describe('うちストック API', () => {
     });
 
     it('should return 500 if dynamoDB fails', async () => {
-      ddbMock.on(PutCommand).rejects(new Error('DynamoDB Error'));
+      ddbMock.on(TransactWriteCommand).rejects(new Error('DynamoDB Error'));
       const event = {
         headers: { 'x-user-id': TEST_USER },
         pathParameters: { itemId: 'item-1' },
@@ -391,13 +471,13 @@ describe('うちストック API', () => {
           { date: '2022-12-30T12:00:00Z', quantity: 1, type: 'consumption', userId: TEST_USER }
         ]
       });
-      ddbMock.on(PutCommand).resolves({});
-      ddbMock.on(UpdateCommand).resolves({
-        Attributes: {
+      ddbMock.on(TransactWriteCommand).resolves({});
+      ddbMock.on(GetCommand).resolves({
+        Item: {
           userId: TEST_USER,
           itemId: 'item-1',
           currentStock: 3,
-          averageConsumptionRate: 0.4 // 2個/5日 = 0.4個/日
+          averageConsumptionRate: 0.4
         }
       });
 
@@ -408,11 +488,11 @@ describe('うちストック API', () => {
       expect(body.averageConsumptionRate).toBeDefined();
       expect(body.updatedAt).toBe('2023-01-01T12:00:00.000Z');
 
-      const putCall = ddbMock.calls().find(c => c.args[0] instanceof PutCommand);
-      expect(putCall.args[0].input.Item.userId).toBe(TEST_USER);
-
-      const updateCall = ddbMock.calls().find(c => c.args[0] instanceof UpdateCommand);
-      expect(updateCall.args[0].input.ExpressionAttributeValues[':rate']).toBeDefined();
+      const transactItems = ddbMock.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems;
+      expect(transactItems[0].Put.Item.userId).toBe(TEST_USER);
+      expect(transactItems[1].Update.ExpressionAttributeValues[':rate']).toBeDefined();
+      expect(transactItems[1].Update.ConditionExpression)
+        .toBe('attribute_exists(itemId) AND currentStock >= :q');
     });
 
     it('should set averageConsumptionRate to 0 when not enough history', async () => {
@@ -424,9 +504,9 @@ describe('うちストック API', () => {
 
       // 消費履歴が少ない場合
       ddbMock.on(QueryCommand).resolves({ Items: [] });
-      ddbMock.on(PutCommand).resolves({});
-      ddbMock.on(UpdateCommand).resolves({
-        Attributes: {
+      ddbMock.on(TransactWriteCommand).resolves({});
+      ddbMock.on(GetCommand).resolves({
+        Item: {
           userId: TEST_USER,
           itemId: 'item-1',
           currentStock: 3,
@@ -451,7 +531,8 @@ describe('うちストック API', () => {
     });
 
     it('should return 500 if dynamoDB fails', async () => {
-      ddbMock.on(PutCommand).rejects(new Error('DynamoDB Error'));
+      ddbMock.on(QueryCommand).resolves({ Items: [] });
+      ddbMock.on(TransactWriteCommand).rejects(new Error('DynamoDB Error'));
       const event = {
         headers: { 'x-user-id': TEST_USER },
         pathParameters: { itemId: 'item-1' },
@@ -459,6 +540,74 @@ describe('うちストック API', () => {
       };
       const result = await consumeStock(event);
       expect(result.statusCode).toBe(500);
+    });
+  });
+
+  describe('在庫更新の原子性 (issue #721)', () => {
+    const canceled = (reasons) => {
+      const error = new Error('canceled');
+      error.name = 'TransactionCanceledException';
+      error.CancellationReasons = reasons;
+      return error;
+    };
+    const event = (body) => ({
+      headers: { 'x-user-id': TEST_USER },
+      pathParameters: { itemId: 'item-1' },
+      body: JSON.stringify(body),
+    });
+
+    it('存在しない品目への追加は404', async () => {
+      ddbMock.on(TransactWriteCommand).rejects(canceled([
+        { Code: 'None' }, { Code: 'ConditionalCheckFailed' },
+      ]));
+      const result = await addStock(event({ quantity: 1 }));
+      expect(result.statusCode).toBe(404);
+    });
+
+    it('在庫不足の消費は409', async () => {
+      ddbMock.on(QueryCommand).resolves({ Items: [] });
+      ddbMock.on(TransactWriteCommand).rejects(canceled([
+        { Code: 'None' },
+        { Code: 'ConditionalCheckFailed', Item: { itemId: { S: 'item-1' } } },
+      ]));
+      const result = await consumeStock(event({ quantity: 99 }));
+      expect(result.statusCode).toBe(409);
+      expect(JSON.parse(result.body).message).toBe('Insufficient stock');
+    });
+
+    it('クライアント指定日時の履歴キー衝突は409', async () => {
+      ddbMock.on(TransactWriteCommand).rejects(canceled([
+        { Code: 'ConditionalCheckFailed' }, { Code: 'None' },
+      ]));
+      const result = await addStock(event({ quantity: 1, date: '2023-01-01T00:00:00.000Z' }));
+      expect(result.statusCode).toBe(409);
+      expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(1);
+    });
+
+    it('サーバー生成日時の衝突は1ミリ秒進めて再試行する', async () => {
+      ddbMock.on(TransactWriteCommand)
+        .rejectsOnce(canceled([{ Code: 'ConditionalCheckFailed' }, { Code: 'None' }]))
+        .resolves({});
+      ddbMock.on(GetCommand).resolves({ Item: { userId: TEST_USER, itemId: 'item-1', currentStock: 1 } });
+      const result = await addStock(event({ quantity: 1 }));
+      expect(result.statusCode).toBe(200);
+      const calls = ddbMock.commandCalls(TransactWriteCommand);
+      expect(calls).toHaveLength(2);
+      const dates = calls.map((c) => c.args[0].input.TransactItems[0].Put.Item.date);
+      expect(new Date(dates[1]) - new Date(dates[0])).toBe(1);
+    });
+
+    it('存在しない品目のupdateItemは404', async () => {
+      const error = new Error('conditional');
+      error.name = 'ConditionalCheckFailedException';
+      ddbMock.on(UpdateCommand).rejects(error);
+      const result = await updateItem({
+        headers: { 'x-user-id': TEST_USER },
+        pathParameters: { itemId: 'missing' },
+        body: JSON.stringify({ name: '新しい名前' }),
+      });
+      expect(result.statusCode).toBe(404);
+      expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
     });
   });
 
@@ -697,11 +846,12 @@ describe('うちストック API', () => {
           date: '2023-01-02T12:00:00Z', 
           userId: TEST_USER 
         },
-        { 
-          type: 'update', 
-          quantity: 0, 
-          date: '2023-01-01T12:00:00Z', 
-          userId: TEST_USER 
+        {
+          type: 'update',
+          quantity: 10,
+          newStock: 10,
+          date: '2023-01-01T12:00:00Z',
+          userId: TEST_USER
         }
       ];
 

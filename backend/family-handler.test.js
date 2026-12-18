@@ -7,7 +7,7 @@ import {
   QueryCommand,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { createInvitation, acceptInvitation, getFamilies } from './family-handler';
+import { createInvitation, acceptInvitation, getFamilies, removeFamily } from './family-handler';
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
 
@@ -101,5 +101,39 @@ describe('family-handler（issue #737）', () => {
       { userId: 'user-2', displayName: '家族', photoURL: null, email: 'f@example.com' },
       { userId: 'user-3', displayName: 'Unknown User', photoURL: null, email: null },
     ]);
+  });
+
+  // issue #728: 家族共有の解除
+  it('removeFamily: 双方向の2件を1トランザクションで削除し204を返す', async () => {
+    ddbMock.on(TransactWriteCommand).resolves({});
+    const result = await removeFamily({
+      headers: { 'x-user-id': 'user-1' },
+      pathParameters: { familyUserId: 'user-2' },
+    });
+    expect(result.statusCode).toBe(204);
+    const items = ddbMock.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems;
+    expect(items.map((item) => item.Delete.Key)).toEqual([
+      { userId: 'user-1', familyUserId: 'user-2' },
+      { userId: 'user-2', familyUserId: 'user-1' },
+    ]);
+    expect(items.every((item) => item.Delete.TableName === 'families')).toBe(true);
+  });
+
+  it('removeFamily: test-userは403で削除しない', async () => {
+    ddbMock.on(TransactWriteCommand).resolves({});
+    const result = await removeFamily({
+      headers: { 'x-user-id': 'test-user' },
+      pathParameters: { familyUserId: 'user-2' },
+    });
+    expect(result.statusCode).toBe(403);
+    expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(0);
+  });
+
+  it('removeFamily: 自分自身の指定は400', async () => {
+    const result = await removeFamily({
+      headers: { 'x-user-id': 'user-1' },
+      pathParameters: { familyUserId: 'user-1' },
+    });
+    expect(result.statusCode).toBe(400);
   });
 });

@@ -5,7 +5,8 @@ import StockItemCard from "./StockItemCard";
 import AddItemForm from "./AddItemForm";
 import FamilySwitcher from "./FamilySwitcher";
 import type { Item, FamilyMember, Estimate } from "../types";
-import { useApi, ApiError } from "../api";
+import { useApi } from "../api";
+import { toUserMessage } from "../errorMessages";
 
 interface StockListProps {
   userId?: string;
@@ -29,6 +30,9 @@ function StockList({
   const [newItemName, setNewItemName] = useState("");
   const [newItemUnit, setNewItemUnit] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // 取得失敗を空状態と区別する（issue #724）
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   
   const { userId } = useUser();
   const apiFetch = useApi();
@@ -74,6 +78,7 @@ function StockList({
     if (isAuthPending) return;
 
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await apiFetch<Item[]>("/items", {
         demo: isDemo,
@@ -101,6 +106,7 @@ function StockList({
       setItems(itemsWithEstimates);
     } catch (error) {
       console.error("[StockList] fetchItems error:", error);
+      setLoadError(toUserMessage(error));
     } finally {
       setLoading(false);
     }
@@ -115,9 +121,9 @@ function StockList({
   }, [fetchItems]);
 
   const deleteItem = async (itemId: string) => {
-    if (!window.confirm("本当に削除しますか？")) return;
     try {
       if (isAuthPending) return;
+      setActionError(null);
       await apiFetch(`/items/${itemId}`, {
         method: "DELETE",
         demo: isDemo,
@@ -125,10 +131,8 @@ function StockList({
       });
       fetchItems();
     } catch (error) {
-      if (error instanceof ApiError && error.status !== 0) {
-        alert(`削除に失敗しました: ${error.message}`);
-      }
       console.error("Error deleting item:", error);
+      setActionError(toUserMessage(error));
     }
   };
 
@@ -137,11 +141,12 @@ function StockList({
     if (!newItemName || !newItemUnit) return;
 
     if (isAuthPending) {
-      alert("認証の準備ができるまでお待ちください。");
+      setActionError("認証の準備ができるまでお待ちください。");
       return;
     }
 
     setIsSubmitting(true);
+    setActionError(null);
     try {
       await apiFetch("/items", {
         method: "POST",
@@ -158,12 +163,7 @@ function StockList({
       fetchItems();
     } catch (error) {
       console.error("[StockList] handleAddItem exception:", error);
-      if (error instanceof ApiError && error.status !== 0) {
-        const detail = error.detail ? `\n詳細: ${error.detail}` : "";
-        alert(`エラー (${error.status}): ${error.message}${detail}`);
-      } else {
-        alert("エラーが発生しました: " + (error instanceof Error ? error.message : String(error)));
-      }
+      setActionError(toUserMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -227,6 +227,10 @@ function StockList({
           />
         )}
 
+        {actionError && (
+          <div className="alert alert-danger" role="alert">{actionError}</div>
+        )}
+
         <section className="mb-5">
           <h2 className="h5 mb-4 d-flex align-items-center justify-content-between">
             <div className="d-flex align-items-center">
@@ -234,13 +238,22 @@ function StockList({
               残量予測とステータス
             </div>
           </h2>
-          {loading ? (
+          {loadError && (
+            <div className="alert alert-danger" role="alert">
+              <p className="mb-2">{loadError}</p>
+              <button className="btn btn-outline-danger btn-sm" onClick={() => fetchItems()}>
+                再読み込み
+              </button>
+            </div>
+          )}
+          {!loadError && loading && (
             <div className="text-center py-5">
               <div className="spinner-border text-primary" role="status">
                 <span className="visually-hidden">読み込み中...</span>
               </div>
             </div>
-          ) : (
+          )}
+          {!loadError && !loading && (
             <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
               {items.map((item) => (
                 <StockItemCard
@@ -248,12 +261,12 @@ function StockList({
                   item={item}
                   selectedDate={selectedDate}
                   linkUserId={selectedUserId !== userId ? selectedUserId : null}
-                  onDelete={deleteItem}
+                  onDelete={selectedUserId === userId || isDemo ? deleteItem : undefined}
                 />
               ))}
               {items.length === 0 && (
                 <div className="col-12 text-center py-5">
-                  <p className="text-muted">品目が登録されていません。管理者に依頼して追加してください。</p>
+                  <p className="text-muted">まだ品目がありません。「新しい品目を追加」から登録しましょう。</p>
                 </div>
               )}
             </div>

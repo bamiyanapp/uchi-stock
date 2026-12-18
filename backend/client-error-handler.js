@@ -16,8 +16,8 @@ exports.reportClientError = async (event) => {
 
     console.error("[ClientError]", payload);
 
-    return jsonResponse(200, { message: "Error reported successfully" });
+    return jsonResponse(200, { message: "Error reported successfully" }, event);
   } catch (error) {
-    return errorResponse(error, "reportClientError");
+    return errorResponse(error, "reportClientError", event);
   }
 };

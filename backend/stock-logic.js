@@ -64,7 +64,9 @@ const calculateEstimatedDepletion = (item, history, referenceDate = new Date()) 
 
   // 最後に在庫が確定した履歴を取得
   const stockAffectingHistory = history
-    .filter(h => ["purchase", "update", "creation", "consumption"].includes(h.type))
+    .filter(h => ["purchase", "creation", "consumption"].includes(h.type)
+      // newStockを持たない旧updateは品目名変更等の記録であり、在庫の確定ではない（issue #729）
+      || (h.type === "update" && typeof h.newStock === "number"))
     .sort((a, b) => new Date(b.date) - new Date(a.date)); // 降順
 
   const lastUpdateDateStr = stockAffectingHistory.length > 0
@@ -91,7 +93,10 @@ const calculateEstimatedDepletion = (item, history, referenceDate = new Date()) 
     if (h.type === 'purchase') {
       baselineQuantity = h.quantity;
       break;
-    } else if (h.type === 'update' || h.type === 'creation') {
+    } else if (h.type === 'update' && typeof h.newStock === 'number') {
+      baselineQuantity = h.newStock;
+      break;
+    } else if (h.type === 'creation') {
       baselineQuantity = tempStock;
       break;
     } else if (h.type === 'consumption') {

@@ -28,6 +28,7 @@
 | acceptInvitation | `/invitations/accept` | POST | 招待を受諾し、双方向の家族関係を登録する。 |
 | getInvitation | `/invitations/{token}` | GET | 受諾前に招待者を確認する。招待は消費しない。 |
 | getFamilies | `/families` | GET | 家族関係にあるユーザーの一覧を取得する。 |
+| removeFamily | `/families/{familyUserId}` | DELETE | 家族共有を解除する。双方向の関係を同時に削除する。 |
 | reportClientError | `/report-client-error` | POST | フロントエンドの未捕捉例外を受け取り、ログへ残す。 |
 
 `opsAlert` は SNS トリガーの関数であり、HTTP エンドポイントではありません。
@@ -39,12 +40,12 @@
 ### 家族の在庫を指定するクエリパラメータ
 
 次のエンドポイントは、クエリパラメータ `?userId=<ユーザーID>` で対象ユーザーを指定できます。
-対象は `getItems`・`updateItem`・`addStock`・`consumeStock` です。
+対象は `createItem`・`getItems`・`updateItem`・`addStock`・`consumeStock` です。
 `getConsumptionHistory`・`getEstimatedDepletionDate` も対象です。
 指定したユーザーが家族関係に無い場合は `403` を返します。
 省略した場合は、リクエストしたユーザー自身が対象になります。
-`createItem` と `deleteItem` は対象ユーザーを指定できません。
-品目の新規作成と削除は、所有者本人の在庫に対してだけ行えます。
+品目の削除（`deleteItem`）は所有者本人のみが行えます。
+`?userId=` に自分以外のユーザーを指定した場合は `403` を返します。
 
 ### 品目オブジェクト
 
@@ -76,6 +77,8 @@
 どちらも必須であり、欠けている場合は `400` を返します。
 成功時は `201` と、作成した品目オブジェクトを返します。
 あわせて、種類 `creation` の履歴を1件記録します。
+`?userId=` で家族を指定した場合は、家族の在庫として作成します。
+履歴の `userId` は所有者、`actorUserId` は操作したユーザーになります。
 
 ### GET /items（getItems）
 
@@ -89,11 +92,16 @@
 指定した項目だけが更新されます。
 1つも指定が無い場合は `400` を返します。
 成功時は `200` と、更新後の品目オブジェクトを返します。
-あわせて、種類 `update` の履歴を1件記録します。
+`currentStock` を含む場合（在庫数の直接修正）は、種類 `update` の履歴を1件記録します。
+履歴の `quantity` は符号付きの差分、`newStock` は修正後の在庫数です。
+品目名・単位だけの変更では履歴を記録しません。存在しない品目は `404` です。
 
 ### DELETE /items/{itemId}（deleteItem）
 
 成功時は `204` を返します。レスポンスボディはありません。
+品目に紐づく履歴もあわせて削除します。
+存在しない品目の場合は `404` を返します。
+`?userId=` に自分以外のユーザーを指定した場合は `403` を返します。
 
 ### POST /items/{itemId}/stock（addStock）
 
@@ -188,6 +196,12 @@
 家族関係にあるユーザーの配列を `200` で返します。
 各要素は `userId`・`displayName`・`photoURL`・`email` を持ちます。
 プロフィールが未同期のユーザーは、表示名が `Unknown User` になります。
+
+### DELETE /families/{familyUserId}（removeFamily）
+
+家族共有を解除します。双方向の家族関係を1つのトランザクションで削除します。
+成功時は `204` を返します。既に解除済みの場合も `204` です。
+どちらの当事者からでも解除できます。ゲスト（`test-user`）は `403` です。
 
 ### POST /report-client-error（reportClientError）
 
