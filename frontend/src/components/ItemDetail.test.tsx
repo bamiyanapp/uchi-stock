@@ -151,9 +151,10 @@ describe('ItemDetail', () => {
     });
 
     await waitFor(() => {
-      // Still shows not found because item will be null
-      expect(screen.getByText('404')).toBeInTheDocument();
+      // 取得失敗は「削除済み（404）」と表示せず、通信失敗として案内する（issue #724）
+      expect(screen.getByRole('alert')).toHaveTextContent('通信に失敗しました');
     });
+    expect(screen.queryByText('404')).not.toBeInTheDocument();
     expect(console.error).toHaveBeenCalled();
   });
 

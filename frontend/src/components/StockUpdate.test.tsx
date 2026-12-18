@@ -158,4 +158,31 @@ describe('StockUpdate', () => {
       expect(screen.getByText('指定された品目が見つかりませんでした。既に削除された可能性があります。')).toBeInTheDocument();
     });
   });
+
+  it('消費成功・購入失敗時は消費入力を戻し、購入のみ再送を案内する (issue #721)', async () => {
+    vi.mocked(fetch).mockImplementation((url) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/consume')) {
+        return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
+      }
+      if (urlStr.includes('/stock')) {
+        return Promise.resolve({
+          ok: false, status: 500, json: async () => ({ message: 'Internal Server Error' }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, json: async () => [mockItem] } as Response);
+    });
+    renderComponent();
+    await waitFor(() => expect(screen.getByText('Test Item')).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/消費した量/), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/新しく購入した量/), { target: { value: '3' } });
+    fireEvent.click(screen.getByText('更新を保存する'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('消費は登録済みです。購入のみ再度保存してください。');
+    });
+    expect((screen.getByLabelText(/消費した量/) as HTMLInputElement).value).toBe('0');
+    expect((screen.getByLabelText(/新しく購入した量/) as HTMLInputElement).value).toBe('3');
+  });
 });

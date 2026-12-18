@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Trash2, ExternalLink, AlertTriangle } from "lucide-react";
 import type { Item } from "../types";
@@ -10,7 +11,8 @@ interface StockItemCardProps {
   // 自分以外の家族の在庫を表示中の場合のみ、リンクへ付与するuserId
   // （appendUserIdQueryへそのまま渡す。本人の在庫表示中はnull）
   linkUserId: string | null;
-  onDelete: (itemId: string) => void;
+  // 家族の在庫を表示中は渡さない（削除は所有者のみ。issue #720）
+  onDelete?: (itemId: string) => void;
 }
 
 function resolveStatus(item: Item): { statusClass: string; statusText: string } {
@@ -51,6 +53,7 @@ export default function StockItemCard({ item, selectedDate, linkUserId, onDelete
   const daysRemaining = item.estimate && item.estimate.estimatedDepletionDate
     ? Math.ceil((new Date(item.estimate.estimatedDepletionDate).getTime() - selectedDate.getTime()) / (1000 * 60 * 60 * 24))
     : null;
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { statusClass, statusText } = resolveStatus(item);
   const pastHistoryLabel = resolvePastHistoryLabel(item, selectedDate);
 
@@ -67,14 +70,32 @@ export default function StockItemCard({ item, selectedDate, linkUserId, onDelete
                 {item.name} <ExternalLink size={14} className="text-muted" />
               </Link>
             </h3>
+            {onDelete && !confirmingDelete && (
             <button
-              onClick={() => onDelete(item.itemId)}
+              onClick={() => setConfirmingDelete(true)}
               className="btn btn-sm btn-outline-danger border-0 opacity-50 hover-opacity-100"
               title="品目を削除"
               aria-label={`${item.name}を削除`}
             >
               <Trash2 size={16} />
             </button>
+            )}
+            {onDelete && confirmingDelete && (
+              <span className="d-inline-flex gap-1">
+                <button
+                  onClick={() => onDelete(item.itemId)}
+                  className="btn btn-sm btn-danger"
+                >
+                  削除する
+                </button>
+                <button
+                  onClick={() => setConfirmingDelete(false)}
+                  className="btn btn-sm btn-outline-secondary"
+                >
+                  やめる
+                </button>
+              </span>
+            )}
           </div>
 
           <div className="mb-4">

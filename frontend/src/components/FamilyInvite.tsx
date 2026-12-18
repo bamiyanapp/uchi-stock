@@ -14,6 +14,9 @@ const FamilyInvite = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copySuccess, setCopySuccess] = useState("");
+  // 共有解除の2段階確認の対象（issue #728）
+  const [confirmingRemovalId, setConfirmingRemovalId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const fetchFamilies = useCallback(async () => {
     if (!userId || userId === 'pending' || userId === 'test-user') return;
@@ -50,6 +53,21 @@ const FamilyInvite = () => {
       setError(message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const removeFamily = async (member: FamilyMember) => {
+    setRemovingId(member.userId);
+    setError("");
+    try {
+      await apiFetch(`/families/${member.userId}`, { method: "DELETE" });
+      setConfirmingRemovalId(null);
+      await fetchFamilies();
+    } catch (err) {
+      console.error("Failed to remove family member", err);
+      setError("共有の解除に失敗しました。時間をおいてもう一度お試しください。");
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -164,10 +182,38 @@ const FamilyInvite = () => {
                       {member.displayName.charAt(0)}
                     </div>
                   )}
-                  <div>
+                  <div className="flex-grow-1">
                     <div className="fw-bold">{member.displayName}</div>
                     <div className="text-muted small">{member.email}</div>
                   </div>
+                  {confirmingRemovalId === member.userId ? (
+                    <div className="text-end">
+                      <div className="small mb-2">
+                        {member.displayName}さんとの共有を解除します。お互いの在庫が見られなくなります。
+                      </div>
+                      <button
+                        className="btn btn-danger btn-sm me-2"
+                        onClick={() => removeFamily(member)}
+                        disabled={removingId === member.userId}
+                      >
+                        解除する
+                      </button>
+                      <button
+                        className="btn btn-outline-secondary btn-sm"
+                        onClick={() => setConfirmingRemovalId(null)}
+                        disabled={removingId === member.userId}
+                      >
+                        やめる
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className="btn btn-outline-danger btn-sm"
+                      onClick={() => setConfirmingRemovalId(member.userId)}
+                    >
+                      共有を解除
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

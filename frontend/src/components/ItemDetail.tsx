@@ -11,6 +11,7 @@ import StockAmount from "./StockAmount";
 import type { Item, HistoryEntry, Estimate } from "../types";
 import { appendUserIdQuery } from "../utils";
 import { useApi } from "../api";
+import { toUserMessage } from "../errorMessages";
 
 
 const ItemDetail = () => {
@@ -23,6 +24,13 @@ const ItemDetail = () => {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // 品目名・単位の編集（issue #729）
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editUnit, setEditUnit] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const { userId } = useUser();
   const apiFetch = useApi();
 
@@ -43,9 +51,17 @@ const ItemDetail = () => {
   const fetchData = useCallback(async () => {
     if (userId === 'pending') return;
 
-    const itemsData = await fetchFromApi("/items", "item");
-    if (Array.isArray(itemsData)) {
-      setItem(itemsData.find((i) => i.itemId === itemId));
+    setLoadError(null);
+    try {
+      const itemsData = await apiFetch<Item[]>("/items", { targetUserId });
+      if (Array.isArray(itemsData)) {
+        setItem(itemsData.find((i) => i.itemId === itemId) ?? null);
+      }
+    } catch (error) {
+      // 取得失敗を「削除済み」と表示しない（issue #724）
+      console.error("Error fetching item:", error);
+      setLoadError(toUserMessage(error));
+      return;
     }
 
     const historyData = await fetchFromApi(`/items/${itemId}/history`, "history");
@@ -53,7 +69,7 @@ const ItemDetail = () => {
 
     const estimateData = await fetchFromApi(`/items/${itemId}/estimate`, "estimate");
     if (estimateData) setEstimate(estimateData as Estimate);
-  }, [itemId, userId, fetchFromApi]);
+  }, [itemId, userId, fetchFromApi, apiFetch, targetUserId]);
 
   useEffect(() => {
     const initialFetch = async () => {
@@ -71,8 +87,15 @@ const ItemDetail = () => {
 
     let current = item.currentStock;
     return history.map((h) => {
-      const stockLevelAtThatTime = current;
       const quantity = Number(h.quantity) || 0;
+      // 在庫数直接修正（issue #729）: その時点の在庫はnewStock、
+      // それより前はnewStock−差分から遡る
+      if (h.type === "update" && typeof h.newStock === "number") {
+        const stockLevelAtThatTime = h.newStock;
+        current = h.newStock - quantity;
+        return { ...h, stockLevel: stockLevelAtThatTime };
+      }
+      const stockLevelAtThatTime = current;
       if (h.type === "consumption") {
         current += quantity;
       } else if (h.type === "purchase") {
@@ -104,12 +127,40 @@ const ItemDetail = () => {
     return trend.reverse();
   }, [item, historyWithStockLevel, estimate]);
 
+  const saveEdit = async () => {
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const updated = await apiFetch<Item>(`/items/${itemId}`, {
+        method: "PUT",
+        targetUserId,
+        body: { name: editName, unit: editUnit },
+      });
+      setItem((current) => (current ? { ...current, ...updated } : updated));
+      setEditing(false);
+    } catch (error) {
+      console.error("Error updating item:", error);
+      setEditError(toUserMessage(error));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   if (userId === 'pending' || loading) {
     return (
       <div className="container py-5 text-center">
         <div className="spinner-border text-primary" role="status">
           <span className="visually-hidden">読み込み中...</span>
         </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="container py-5">
+        <div className="alert alert-danger" role="alert">{loadError}</div>
+        <Link to={homePath} className="btn btn-outline-secondary">在庫一覧へ戻る</Link>
       </div>
     );
   }
@@ -144,16 +195,65 @@ const ItemDetail = () => {
             </div>
             <div className="col-md-6">
               <div className="d-flex gap-2 justify-content-md-end">
-                <Link 
+                <Link
                   to={appendUserIdQuery(`/item/${itemId}/update`, targetUserId)}
                   className="btn btn-primary d-inline-flex align-items-center px-4 py-2"
                 >
                   <Edit size={20} className="me-2" /> 在庫を更新する
                 </Link>
+                <button
+                  className="btn btn-outline-secondary d-inline-flex align-items-center px-4 py-2"
+                  onClick={() => {
+                    setEditName(item.name);
+                    setEditUnit(item.unit);
+                    setEditing(true);
+                  }}
+                >
+                  品目を編集
+                </button>
               </div>
             </div>
           </div>
         </header>
+
+        {editing && (
+          <div className="card shadow-sm border-0 mb-4">
+            <div className="card-body">
+              <h2 className="h5 card-title mb-3">品目を編集</h2>
+              {editError && <div className="alert alert-danger" role="alert">{editError}</div>}
+              <div className="row g-3">
+                <div className="col-md-6">
+                  <label htmlFor="edit-item-name" className="form-label">品目名</label>
+                  <input
+                    id="edit-item-name"
+                    className="form-control"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    maxLength={100}
+                  />
+                </div>
+                <div className="col-md-3">
+                  <label htmlFor="edit-item-unit" className="form-label">単位</label>
+                  <input
+                    id="edit-item-unit"
+                    className="form-control"
+                    value={editUnit}
+                    onChange={(e) => setEditUnit(e.target.value)}
+                    maxLength={20}
+                  />
+                </div>
+                <div className="col-md-3 d-flex align-items-end gap-2">
+                  <button className="btn btn-primary" onClick={saveEdit} disabled={savingEdit}>
+                    保存する
+                  </button>
+                  <button className="btn btn-outline-secondary" onClick={() => setEditing(false)}>
+                    やめる
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="row g-4">
           <div className="col-md-4">

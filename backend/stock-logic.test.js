@@ -172,4 +172,30 @@ describe('stock-logic', () => {
       );
     });
   });
+
+  describe('在庫数直接修正と予測 (issue #729)', () => {
+    const item = { currentStock: 6, averageConsumptionRate: 1, createdAt: '2026-01-01T00:00:00Z' };
+
+    it('newStockありのupdateが在庫割合の基準になる', () => {
+      const history = [
+        { type: 'purchase', quantity: 12, date: '2026-01-10T00:00:00Z' },
+        { type: 'update', quantity: -6, newStock: 6, date: '2026-01-20T00:00:00Z' },
+        { type: 'consumption', quantity: 0, date: '2026-01-24T00:00:00Z' },
+      ];
+      const result = calculateEstimatedDepletion(item, history, referenceDate);
+      expect(result.lastPurchaseQuantity).toBe(6);
+    });
+
+    it('newStockなしの旧updateは基準・確定時点のどちらにも使われない', () => {
+      const history = [
+        { type: 'purchase', quantity: 12, date: '2026-01-14T00:00:00Z' },
+        { type: 'update', quantity: 0, date: '2026-01-23T00:00:00Z' },
+      ];
+      const result = calculateEstimatedDepletion(
+        { ...item, currentStock: 12 }, history, referenceDate);
+      // 基準は購入12のまま。確定時点は購入日（10日前）として予測が進む
+      expect(result.lastPurchaseQuantity).toBe(12);
+      expect(result.predictedStock).toBe(2);
+    });
+  });
 });

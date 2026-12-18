@@ -28,9 +28,9 @@ exports.createInvitation = async (event) => {
       },
     }));
 
-    return jsonResponse(201, { invitationToken, expiresAt });
+    return jsonResponse(201, { invitationToken, expiresAt }, event);
   } catch (error) {
-    return errorResponse(error, "createInvitation");
+    return errorResponse(error, "createInvitation", event);
   }
 };
 
@@ -61,9 +61,9 @@ exports.getInvitation = async (event) => {
       inviterPhotoURL: inviter?.photoURL || null,
       isOwnInvitation: invitation.inviterUserId === userId,
       expiresAt: invitation.expiresAt,
-    });
+    }, event);
   } catch (error) {
-    return errorResponse(error, "getInvitation");
+    return errorResponse(error, "getInvitation", event);
   }
 };
 
@@ -126,9 +126,9 @@ exports.acceptInvitation = async (event) => {
       throw error;
     }
 
-    return jsonResponse(200, { message: "Family registration successful", familyUserId: inviterUserId });
+    return jsonResponse(200, { message: "Family registration successful", familyUserId: inviterUserId }, event);
   } catch (error) {
-    return errorResponse(error, "acceptInvitation");
+    return errorResponse(error, "acceptInvitation", event);
   }
 };
 
@@ -159,8 +159,46 @@ exports.getFamilies = async (event) => {
       };
     }));
 
-    return jsonResponse(200, familyMembers);
+    return jsonResponse(200, familyMembers, event);
   } catch (error) {
-    return errorResponse(error, "getFamilies");
+    return errorResponse(error, "getFamilies", event);
+  }
+};
+
+/**
+ * 家族共有を解除する（issue #728）。双方向の2レコードを1トランザクションで
+ * 削除する。条件式は付けないため、既に片方が無い場合や繰り返し呼んだ場合も
+ * 成功（204）になる。どちらの当事者からでも解除できる。
+ */
+exports.removeFamily = async (event) => {
+  try {
+    const userId = await getUserId(event);
+    if (userId === "test-user") {
+      throw new HttpError(403, "Guest users cannot remove family members");
+    }
+    const familyUserId = event.pathParameters?.familyUserId;
+    if (!familyUserId) {
+      throw new HttpError(400, "familyUserId is required");
+    }
+    if (familyUserId === userId) {
+      throw new HttpError(400, "You cannot remove yourself");
+    }
+
+    await docClient.send(new TransactWriteCommand({
+      TransactItems: [
+        { Delete: {
+          TableName: FAMILIES_TABLE(),
+          Key: { userId, familyUserId },
+        } },
+        { Delete: {
+          TableName: FAMILIES_TABLE(),
+          Key: { userId: familyUserId, familyUserId: userId },
+        } },
+      ],
+    }));
+
+    return jsonResponse(204, "", event);
+  } catch (error) {
+    return errorResponse(error, "removeFamily", event);
   }
 };

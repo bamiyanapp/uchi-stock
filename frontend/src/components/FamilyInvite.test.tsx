@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import FamilyInvite from "./FamilyInvite";
@@ -32,5 +32,55 @@ describe("FamilyInvite", () => {
     );
     expect(screen.getByText("家族の招待・管理にはログインが必要です。")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("共有解除は2段階確認を経てDELETEが呼ばれ、一覧が再取得される (issue #728)", async () => {
+    let removed = false;
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes("/families/") && init?.method === "DELETE") {
+        removed = true;
+        return Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve({}) });
+      }
+      if (url.includes("/families")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(
+            removed ? [] : [{ userId: "family-1", displayName: "家族A", email: "a@example.com", photoURL: null }]
+          ),
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <UserContext.Provider
+        value={
+          {
+            userId: "me",
+            user: null,
+            login: vi.fn(),
+            logout: vi.fn(),
+            loading: false,
+            getIdToken: vi.fn().mockResolvedValue("token"),
+          } as unknown as UserContextValue
+        }
+      >
+        <MemoryRouter>
+          <FamilyInvite />
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "共有を解除" }));
+    expect(screen.getByText(/家族Aさんとの共有を解除します/)).toBeInTheDocument();
+    // 確認前はDELETEが呼ばれていない
+    expect(fetchMock.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "解除する" }));
+    await waitFor(() => {
+      expect(screen.getByText("まだ家族は登録されていません。")).toBeInTheDocument();
+    });
+    const deleteCall = fetchMock.mock.calls.find(
+      (c) => (c[1] as RequestInit | undefined)?.method === "DELETE"
+    );
+    expect(String(deleteCall?.[0])).toContain("/families/family-1");
   });
 });

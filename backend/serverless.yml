@@ -18,6 +18,8 @@ provider:
     INVITATIONS_TABLE_NAME: ${self:custom.invitationsTableName}
     FIREBASE_SERVICE_ACCOUNT: ${env:FIREBASE_SERVICE_ACCOUNT, ''}
     ALLOW_INSECURE_USER_ID: ${env:ALLOW_INSECURE_USER_ID, 'false'}
+    # CORS許可オリジン（issue #734）。http-helpers.jsの既定値と揃える
+    ALLOWED_ORIGINS: ${env:ALLOWED_ORIGINS, 'https://bamiyanapp.github.io,http://localhost:5173'}
     # 運用監視専用LINE Bot（dev-standards/docs/ops-monitoring-pattern.md）。
     # 未設定でもデプロイ・実行自体は失敗しない（handler.opsAlertが送信をスキップする）
     OPS_ALERT_LINE_CHANNEL_ACCESS_TOKEN: ${env:OPS_ALERT_LINE_CHANNEL_ACCESS_TOKEN, ''}
@@ -32,6 +34,7 @@ provider:
             - dynamodb:PutItem
             - dynamodb:UpdateItem
             - dynamodb:DeleteItem
+            - dynamodb:BatchWriteItem
           Resource:
             - !GetAtt HouseholdItemsTable.Arn
             - !GetAtt StockHistoryTableV4.Arn
@@ -41,9 +44,12 @@ provider:
 
 custom:
   appName: uchi-stock-app
-  # 全関数で共通のCORS設定（issue #740）。各関数はcors: ${self:custom.cors}で参照する
+  # 全関数で共通のCORS設定（issue #740）。各関数はcors: ${self:custom.cors}で参照する。
+  # 全オリジン許可にしない（issue #734）。応答ヘッダー側（http-helpers.js）も同じ一覧で制限する
   cors:
-    origin: '*'
+    origins:
+      - 'https://bamiyanapp.github.io'
+      - 'http://localhost:5173'
     headers:
       - Content-Type
       - X-Amz-Date
@@ -153,6 +159,13 @@ functions:
       - http:
           path: families
           method: get
+          cors: ${self:custom.cors}
+  removeFamily:
+    handler: handler.removeFamily
+    events:
+      - http:
+          path: families/{familyUserId}
+          method: delete
           cors: ${self:custom.cors}
   reportClientError:
     handler: handler.reportClientError

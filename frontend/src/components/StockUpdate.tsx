@@ -6,7 +6,9 @@ import Header from "./Header";
 import NotFound from "./NotFound";
 import type { Item } from "../types";
 import { appendUserIdQuery } from "../utils";
-import { useApi, ApiError } from "../api";
+import { useApi } from "../api";
+import { toUserMessage } from "../errorMessages";
+import DirectStockCorrection from "./DirectStockCorrection";
 
 
 const StockUpdate = () => {
@@ -21,6 +23,8 @@ const StockUpdate = () => {
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [consumption, setConsumption] = useState(0);
   const [purchase, setPurchase] = useState(0);
@@ -37,6 +41,7 @@ const StockUpdate = () => {
       }
     } catch (error) {
       console.error("Error fetching item details:", error);
+      setLoadError(toUserMessage(error));
     }
   }, [itemId, userId, apiFetch, targetUserId]);
 
@@ -53,26 +58,12 @@ const StockUpdate = () => {
   // 消費・購入どちらの登録APIも「指定のパスへPOSTし、失敗時はエラーメッセージ
   // 付きで例外を投げる」という同一の形のため共通化する（issue #633、
   // sonarjs/cognitive-complexityの上限対応で元のhandleSubmitから抽出）
-  const postStockChange = async (
-    path: "consume" | "stock",
-    quantity: number,
-    failureMessage: string
-  ) => {
-    try {
-      await apiFetch(`/items/${itemId}/${path}`, {
-        method: "POST",
-        targetUserId,
-        body: { quantity, memo, date: new Date().toISOString() },
-      });
-    } catch (error) {
-      if (error instanceof ApiError && error.message !== `HTTP ${error.status}`) {
-        throw new Error(error.message, { cause: error });
-      }
-      if (error instanceof ApiError) {
-        throw new Error(`${failureMessage} (${error.status})`, { cause: error });
-      }
-      throw error;
-    }
+  const postStockChange = async (path: "consume" | "stock", quantity: number) => {
+    await apiFetch(`/items/${itemId}/${path}`, {
+      method: "POST",
+      targetUserId,
+      body: { quantity, memo, date: new Date().toISOString() },
+    });
   };
 
   const validateSubmission = (): string | null => {
@@ -87,31 +78,59 @@ const StockUpdate = () => {
     e.preventDefault();
 
     if (userId === 'pending') {
-      alert("認証の準備ができるまでお待ちください。");
+      setSubmitError("認証の準備ができるまでお待ちください。");
       return;
     }
 
     const validationError = validateSubmission();
     if (validationError) {
-      alert(validationError);
+      setSubmitError(validationError);
       return;
     }
 
     setSubmitting(true);
+    setSubmitError(null);
+    let consumptionRegistered = false;
     try {
       if (consumption > 0) {
-        await postStockChange("consume", consumption, "消費の登録に失敗しました");
+        await postStockChange("consume", consumption);
+        consumptionRegistered = true;
       }
       if (purchase > 0) {
-        await postStockChange("stock", purchase, "購入の登録に失敗しました");
+        await postStockChange("stock", purchase);
       }
 
       navigate(appendUserIdQuery(`/item/${itemId}`, targetUserId));
     } catch (error) {
       console.error("Error updating stock:", error);
-      alert(error instanceof Error ? error.message : String(error));
+      if (consumptionRegistered) {
+        // 消費だけ登録済みの状態で再送信すると二重登録になるため、
+        // 消費の入力を戻して購入のみ再送できるようにする（issue #721）
+        setConsumption(0);
+        setSubmitError(
+          `消費は登録済みです。購入のみ再度保存してください。（${toUserMessage(error)}）`
+        );
+      } else {
+        setSubmitError(toUserMessage(error));
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const saveDirectCorrection = async (value: number) => {
+    setSubmitError(null);
+    try {
+      await apiFetch(`/items/${itemId}`, {
+        method: "PUT",
+        targetUserId,
+        body: { currentStock: value, memo: memo || undefined },
+      });
+      navigate(appendUserIdQuery(`/item/${itemId}`, targetUserId));
+    } catch (error) {
+      console.error("Error correcting stock:", error);
+      setSubmitError(toUserMessage(error));
+      throw error;
     }
   };
 
@@ -121,6 +140,14 @@ const StockUpdate = () => {
         <div className="spinner-border text-primary" role="status">
           <span className="visually-hidden">読み込み中...</span>
         </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="container py-5">
+        <div className="alert alert-danger" role="alert">{loadError}</div>
       </div>
     );
   }
@@ -167,6 +194,9 @@ const StockUpdate = () => {
                 </div>
 
                 <form onSubmit={handleSubmit}>
+                  {submitError && (
+                    <div className="alert alert-danger" role="alert">{submitError}</div>
+                  )}
                   <div className="mb-4">
                     <label htmlFor="consumption-input" className="form-label fw-bold d-flex align-items-center">
                       <Minus size={18} className="me-2 text-warning" />
@@ -274,6 +304,8 @@ const StockUpdate = () => {
                 </form>
               </div>
             </div>
+
+            <DirectStockCorrection unit={item.unit} onSave={saveDirectCorrection} />
 
             <div className="mt-4 p-3 bg-info bg-opacity-10 border border-info border-opacity-25 rounded">
               <h3 className="h6 fw-bold mb-2">在庫計算の仕組み</h3>

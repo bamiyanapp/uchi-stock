@@ -1,7 +1,30 @@
-// 全レスポンス共通のCORSヘッダー
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Credentials": true,
+// CORSの許可オリジン（issue #734）。本番のGitHub Pagesと、ローカル開発
+// （frontendのdevサーバー）だけを許可する。環境変数ALLOWED_ORIGINS
+// （カンマ区切り）で上書きできる。Cookieを使わないため
+// Access-Control-Allow-Credentialsは返さない。
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://bamiyanapp.github.io",
+  "http://localhost:5173",
+];
+
+const allowedOrigins = () => {
+  const configured = process.env.ALLOWED_ORIGINS;
+  if (!configured) return DEFAULT_ALLOWED_ORIGINS;
+  const origins = configured.split(",").map((origin) => origin.trim()).filter(Boolean);
+  return origins.length > 0 ? origins : DEFAULT_ALLOWED_ORIGINS;
+};
+
+// リクエストのOriginが許可一覧にあればその値を、無ければ先頭の許可
+// オリジンを返す。許可外のオリジンからはブラウザが応答の読み取りを
+// 止めるため、全許可（"*"）にはしない。
+const corsHeaders = (event) => {
+  const headers = (event && event.headers) || {};
+  const origin = headers.origin || headers.Origin;
+  const allowed = allowedOrigins();
+  return {
+    "Access-Control-Allow-Origin": allowed.includes(origin) ? origin : allowed[0],
+    Vary: "Origin",
+  };
 };
 
 class HttpError extends Error {
@@ -16,9 +39,9 @@ class HttpError extends Error {
 /**
  * CORSヘッダー付きの成功レスポンスを生成する。
  */
-const jsonResponse = (statusCode, body) => ({
+const jsonResponse = (statusCode, body, event) => ({
   statusCode,
-  headers: CORS_HEADERS,
+  headers: corsHeaders(event),
   body: typeof body === "string" ? body : JSON.stringify(body),
 });
 
@@ -54,18 +77,18 @@ const parseJsonBody = (event) => {
  * HttpError以外（500）は固定文だけを返し、HttpErrorはmessageと、
  * 明示的に渡したdetailだけを返す。詳細はログにのみ出す。
  */
-const errorResponse = (error, context = "") => {
+const errorResponse = (error, context = "", event) => {
   console.error(`[errorResponse] ${context}:`, error);
   if (!(error instanceof HttpError)) {
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers: corsHeaders(event),
       body: JSON.stringify({ message: "Internal Server Error" }),
     };
   }
   return {
     statusCode: error.statusCode,
-    headers: CORS_HEADERS,
+    headers: corsHeaders(event),
     body: JSON.stringify({
       message: error.message,
       ...(error.detail ? { detail: error.detail } : {}),
@@ -74,7 +97,7 @@ const errorResponse = (error, context = "") => {
 };
 
 module.exports = {
-  CORS_HEADERS,
+  corsHeaders,
   HttpError,
   jsonResponse,
   requireItemId,
