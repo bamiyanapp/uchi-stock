@@ -17,7 +17,8 @@
 | 関数名 | パス | メソッド | 説明 |
 | :--- | :--- | :--- | :--- |
 | createItem | `/items` | POST | 新しい品目を登録する。 |
-| getItems | `/items` | GET | ユーザーに紐づくすべての品目を取得する。 |
+| getItems | `/items` | GET | ユーザーに紐づくすべての品目を、在庫切れ推定（`estimate`）付きで取得する。 |
+| getItem | `/items/{itemId}` | GET | 品目を1件、在庫切れ推定（`estimate`）付きで取得する。 |
 | updateItem | `/items/{itemId}` | PUT | 品目情報（名称、単位、在庫数）を更新する。 |
 | deleteItem | `/items/{itemId}` | DELETE | 品目を削除する。 |
 | addStock | `/items/{itemId}/stock` | POST | 在庫を追加（購入）し、現在の在庫数を増加させる。 |
@@ -85,6 +86,18 @@
 品目オブジェクトの配列を `200` で返します。
 各品目の `updatedAt` は、最新の履歴日時に置き換えられます。
 履歴が無い品目は、作成日時が使われます。
+各品目には、在庫切れ推定 `estimate` が含まれます。
+形は `GET /items/{itemId}/estimate` の応答と同じです。
+クエリパラメータ `?date=<日時>` で、推定の基準日を指定できます。
+解釈できない日時は無視され、現在時刻が基準になります。
+
+### GET /items/{itemId}（getItem）
+
+品目オブジェクトを1件、`200` で返します。
+形は `GET /items` の各要素と同じで、`estimate` を含みます。
+`?date=` で推定の基準日を指定できます。
+品目が存在しない場合は `404` を返します。
+家族権限が無い `?userId=` を指定した場合は `403` を返します。
 
 ### PUT /items/{itemId}（updateItem）
 
@@ -143,7 +156,7 @@
 
 推定できる場合は `estimatedDepletionDate` に推定日が入ります。
 `dailyConsumption` は1日あたりの消費量です。
-現在の実装では、文字列として返る場合があります。
+数値で返ります。
 
 ### POST /invitations（createInvitation）
 

@@ -50,7 +50,7 @@ describe('StockUpdate', () => {
   it('renders correctly and fetches item data', async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: async () => [mockItem],
+      json: async () => mockItem,
     } as Response);
 
     renderComponent();
@@ -64,7 +64,7 @@ describe('StockUpdate', () => {
   it('validates consumption quantity against stock', async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: async () => [mockItem],
+      json: async () => mockItem,
     } as Response);
 
     renderComponent();
@@ -87,7 +87,7 @@ describe('StockUpdate', () => {
   it('allows consumption quantity equal to stock', async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: async () => [mockItem],
+      json: async () => mockItem,
     } as Response);
 
     renderComponent();
@@ -118,7 +118,7 @@ describe('StockUpdate', () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: async () => [mockItem],
+      json: async () => mockItem,
     } as Response);
 
     renderComponent();
@@ -147,8 +147,8 @@ describe('StockUpdate', () => {
 
   it('renders NotFound when item is not found', async () => {
     vi.mocked(fetch).mockResolvedValue({
-      ok: true,
-      json: async () => [],
+      ok: false, status: 404,
+      json: async () => ({ message: 'Item not found' }),
     } as Response);
 
     renderComponent('nonexistent');
@@ -170,7 +170,7 @@ describe('StockUpdate', () => {
           ok: false, status: 500, json: async () => ({ message: 'Internal Server Error' }),
         } as Response);
       }
-      return Promise.resolve({ ok: true, json: async () => [mockItem] } as Response);
+      return Promise.resolve({ ok: true, json: async () => mockItem } as Response);
     });
     renderComponent();
     await waitFor(() => expect(screen.getByText('Test Item')).toBeInTheDocument());

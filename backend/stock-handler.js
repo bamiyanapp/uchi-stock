@@ -112,6 +112,74 @@ const parseStockChangeRequest = async (event, permissionMessage) => {
 };
 
 /**
+ * 品目の履歴を全件取得する（issue #725）。
+ * DynamoDBのQueryは1回で1MBまでしか返らないため、LastEvaluatedKeyが
+ * 無くなるまで繰り返し、古い履歴が黙って欠落しないようにする。
+ */
+const queryAllHistory = async (itemId, ownerUserId, { scanIndexForward } = {}) => {
+  const history = [];
+  let exclusiveStartKey;
+  do {
+    const { Items, LastEvaluatedKey } = await docClient.send(new QueryCommand({
+      TableName: HISTORY_TABLE(),
+      KeyConditionExpression: "itemId = :itemId",
+      FilterExpression: "#u = :userId",
+      ExpressionAttributeNames: { "#u": "userId" },
+      ExpressionAttributeValues: { ":itemId": itemId, ":userId": ownerUserId },
+      ...(scanIndexForward === undefined ? {} : { ScanIndexForward: scanIndexForward }),
+      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+    }));
+    history.push(...(Items || []));
+    exclusiveStartKey = LastEvaluatedKey;
+  } while (exclusiveStartKey);
+  return history;
+};
+
+/**
+ * クエリパラメータdateを予測の基準日として解釈する。
+ * 省略時・解釈できない場合は現在時刻を使う（従来のestimateと同じ扱い）。
+ */
+const parseReferenceDate = (event) => {
+  const { date } = event.queryStringParameters || {};
+  if (date) {
+    const parsedDate = new Date(date);
+    if (!isNaN(parsedDate.getTime())) return parsedDate;
+  }
+  return new Date();
+};
+
+/**
+ * 品目とその履歴から、在庫切れ推定の応答形を組み立てる（issue #725）。
+ * GET /items/{itemId}/estimate の従来の応答と同じ形を返す純粋関数で、
+ * 一覧・単品取得へestimateを同梱するために切り出した。
+ */
+const buildEstimate = (item, history, referenceDate = new Date()) => {
+  if (!item.averageConsumptionRate || item.averageConsumptionRate <= 0) {
+    return {
+      estimatedDepletionDate: null,
+      dailyConsumption: 0,
+      currentStock: item.currentStock,
+      message: "No consumption data available",
+    };
+  }
+  const result = stockLogic.calculateEstimatedDepletion(item, history || [], referenceDate);
+  if (!result.estimatedDepletionDate) {
+    return {
+      estimatedDepletionDate: null,
+      dailyConsumption: 0,
+      currentStock: item.currentStock,
+      message: "No consumption data available",
+    };
+  }
+  // dailyConsumptionは数値で返す（消費データが無い場合の0と型を揃える。issue #732）
+  return { ...result, currentStock: item.currentStock };
+};
+
+exports.queryAllHistory = queryAllHistory;
+exports.parseReferenceDate = parseReferenceDate;
+exports.buildEstimate = buildEstimate;
+
+/**
  * 在庫を追加する。
  */
 exports.addStock = async (event) => {
@@ -130,16 +198,10 @@ exports.addStock = async (event) => {
  */
 const calculateAverageConsumptionRate = async (userId, itemId, pendingEntry) => {
   try {
-    const { Items: historyData } = await docClient.send(new QueryCommand({
-      TableName: HISTORY_TABLE(),
-      KeyConditionExpression: "itemId = :itemId",
-      FilterExpression: "#u = :userId",
-      ExpressionAttributeNames: { "#u": "userId" },
-      ExpressionAttributeValues: { ":itemId": itemId, ":userId": userId }
-    }));
+    const historyData = await queryAllHistory(itemId, userId);
 
     return stockLogic.calculateAverageConsumptionRate(
-      [...(historyData || []), pendingEntry], new Date());
+      [...historyData, pendingEntry], new Date());
   } catch (error) {
     console.error("Error in calculateAverageConsumptionRate:", error);
     return 0;
@@ -181,30 +243,13 @@ exports.getConsumptionHistory = async (event) => {
     const targetUserId = await resolveAuthorizedTargetUserId(event, userId, "You do not have permission to access history.");
     const itemId = requireItemId(event);
 
-    const { Items } = await docClient.send(new QueryCommand({
-      TableName: HISTORY_TABLE(),
-      KeyConditionExpression: "itemId = :itemId",
-      FilterExpression: "#u = :userId",
-      ExpressionAttributeNames: { "#u": "userId" },
-      ExpressionAttributeValues: { ":itemId": itemId, ":userId": targetUserId },
-      ScanIndexForward: false, // 降順（新しい順）
-    }));
+    const history = await queryAllHistory(itemId, targetUserId, { scanIndexForward: false });
 
-    return jsonResponse(200, Items || [], event);
+    return jsonResponse(200, history, event);
   } catch (error) {
     return errorResponse(error, "getConsumptionHistory", event);
   }
 };
-
-/**
- * 消費データが無い場合の共通レスポンスを生成する。
- */
-const noConsumptionDataResponse = (item, event) => jsonResponse(200, {
-  estimatedDepletionDate: null,
-  dailyConsumption: 0,
-  currentStock: item.currentStock,
-  message: "No consumption data available"
-}, event);
 
 /**
  * 在庫切れ推定日を取得する。
@@ -215,14 +260,7 @@ exports.getEstimatedDepletionDate = async (event) => {
     const targetUserId = await resolveAuthorizedTargetUserId(event, userId, "You do not have permission to access this estimate.");
     const itemId = requireItemId(event);
 
-    const { date } = event.queryStringParameters || {};
-    let referenceDate = new Date();
-    if (date) {
-      const parsedDate = new Date(date);
-      if (!isNaN(parsedDate.getTime())) {
-        referenceDate = parsedDate;
-      }
-    }
+    const referenceDate = parseReferenceDate(event);
 
     // 品目情報を取得
     const { Item: item } = await docClient.send(new GetCommand({
@@ -236,29 +274,11 @@ exports.getEstimatedDepletionDate = async (event) => {
 
     // 平均消費ペースが0以下の場合は、履歴を取得せずに早期リターン
     if (!item.averageConsumptionRate || item.averageConsumptionRate <= 0) {
-      return noConsumptionDataResponse(item, event);
+      return jsonResponse(200, buildEstimate(item, [], referenceDate), event);
     }
 
-    // 全履歴を取得
-    const { Items: historyData } = await docClient.send(new QueryCommand({
-      TableName: HISTORY_TABLE(),
-      KeyConditionExpression: "itemId = :itemId",
-      FilterExpression: "#u = :userId",
-      ExpressionAttributeNames: { "#u": "userId" },
-      ExpressionAttributeValues: { ":itemId": itemId, ":userId": targetUserId },
-    }));
-
-    const result = stockLogic.calculateEstimatedDepletion(item, historyData || [], referenceDate);
-
-    if (!result.estimatedDepletionDate) {
-      return noConsumptionDataResponse(item, event);
-    }
-
-    // dailyConsumptionは数値で返す（消費データが無い場合の0と型を揃える。issue #732）
-    return jsonResponse(200, {
-      ...result,
-      currentStock: item.currentStock
-    }, event);
+    const historyData = await queryAllHistory(itemId, targetUserId);
+    return jsonResponse(200, buildEstimate(item, historyData, referenceDate), event);
   } catch (error) {
     return errorResponse(error, "getEstimatedDepletionDate", event);
   }

@@ -46,18 +46,12 @@ test.describe('Top Page and Demo Mode', () => {
             currentStock: 5,
             unit: 'ロール',
             updatedAt: '2026-01-01T00:00:00Z',
+            estimate: { estimatedDepletionDate: null },
           },
         ]),
       });
     });
 
-    await page.route('**/items/demo-item-1/estimate*', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ estimatedDepletionDate: null }),
-      });
-    });
 
     // 1. デモモードへ遷移
     const demoButton = page.getByRole('button', { name: 'デモモード' });

@@ -4,19 +4,22 @@ import { captureScreenshot } from './screenshot.js';
 test.describe('Item Detail Page', () => {
   test.beforeEach(async ({ page }) => {
     // Mock API calls
-    await page.route('**/items', async route => {
+    await page.route('**/items/item-1', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([
-          {
-            itemId: 'item-1',
-            name: 'トイレットペーパー',
-            currentStock: 5,
-            unit: 'ロール',
-            updatedAt: '2026-01-01T00:00:00Z',
+        // 単品取得で、estimateも同梱される（issue #725）
+        body: JSON.stringify({
+          itemId: 'item-1',
+          name: 'トイレットペーパー',
+          currentStock: 5,
+          unit: 'ロール',
+          updatedAt: '2026-01-01T00:00:00Z',
+          estimate: {
+            estimatedDepletionDate: '2026-01-15T00:00:00Z',
+            dailyConsumption: 0.5,
           },
-        ]),
+        }),
       });
     });
 
@@ -37,16 +40,6 @@ test.describe('Item Detail Page', () => {
       });
     });
 
-    await page.route('**/items/item-1/estimate', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          estimatedDepletionDate: '2026-01-15T00:00:00Z',
-          dailyConsumption: 0.5,
-        }),
-      });
-    });
 
     // Use relative path to work with baseURL including /uchi-stock/
     await page.goto('item/item-1');

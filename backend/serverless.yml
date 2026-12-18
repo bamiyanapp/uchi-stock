@@ -90,6 +90,13 @@ functions:
           path: items
           method: get
           cors: ${self:custom.cors}
+  getItem:
+    handler: handler.getItem
+    events:
+      - http:
+          path: items/{itemId}
+          method: get
+          cors: ${self:custom.cors}
   updateItem:
     handler: handler.updateItem
     events:

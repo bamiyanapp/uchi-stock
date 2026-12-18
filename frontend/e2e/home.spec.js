@@ -19,21 +19,12 @@ test.describe('Home Page', () => {
             currentStock: 5,
             unit: 'ロール',
             updatedAt: '2026-01-01T00:00:00Z',
+            // estimateは一覧応答に同梱される（issue #725）
+            estimate: {
+              estimatedDepletionDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
+            },
           },
         ]),
-      });
-    });
-
-    const futureDate = new Date();
-    futureDate.setDate(futureDate.getDate() + 10);
-    await page.route('**/items/item-1/estimate*', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          estimatedDepletionDate: futureDate.toISOString(),
-          confidence: 0.8,
-        }),
       });
     });
 
@@ -129,23 +120,12 @@ test.describe('Home Page', () => {
             currentStock: 10,
             unit: '束',
             updatedAt: pastDateTime,
+            estimate: { predictedStock: 10, currentStock: 10, stockPercentage: 100 },
           },
         ]),
       });
     });
 
-    // Mock estimate returning same stock as current (no prediction)
-    await page.route('**/items/item-old/estimate*', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          predictedStock: 10,
-          currentStock: 10,
-          stockPercentage: 100,
-        }),
-      });
-    });
 
     await page.goto('./');
     

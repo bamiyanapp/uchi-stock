@@ -10,6 +10,7 @@ const clientErrorHandler = require("./client-error-handler");
 
 exports.createItem = itemsHandler.createItem;
 exports.getItems = itemsHandler.getItems;
+exports.getItem = itemsHandler.getItem;
 exports.updateItem = itemsHandler.updateItem;
 exports.deleteItem = itemsHandler.deleteItem;
 
