@@ -80,9 +80,9 @@ describe('ItemDetail', () => {
   it('renders item details and estimate successfully', async () => {
     vi.mocked(fetch).mockImplementation((url) => {
       const urlStr = String(url);
-      if (urlStr.endsWith('/items')) return Promise.resolve({ ok: true, json: async () => [mockItem] } as Response);
+      // estimateは単品取得の応答に同梱される（issue #725）
+      if (urlStr.endsWith('/items/item-1')) return Promise.resolve({ ok: true, json: async () => ({ ...mockItem, estimate: mockEstimate }) } as Response);
       if (urlStr.endsWith('/history')) return Promise.resolve({ ok: true, json: async () => mockHistory } as Response);
-      if (urlStr.endsWith('/estimate')) return Promise.resolve({ ok: true, json: async () => mockEstimate } as Response);
       return Promise.reject(new Error('Unknown URL'));
     });
 
@@ -102,7 +102,7 @@ describe('ItemDetail', () => {
   it('renders "Item not found" if item does not exist', async () => {
     vi.mocked(fetch).mockImplementation((url) => {
       const urlStr = String(url);
-      if (urlStr.endsWith('/items')) return Promise.resolve({ ok: true, json: async () => [] } as Response);
+      if (urlStr.includes('/items/')) return Promise.resolve({ ok: false, status: 404, json: async () => ({ message: 'Item not found' }) } as Response);
       return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
     });
 
@@ -119,7 +119,7 @@ describe('ItemDetail', () => {
   it('renders history table correctly', async () => {
     vi.mocked(fetch).mockImplementation((url) => {
       const urlStr = String(url);
-      if (urlStr.endsWith('/items')) return Promise.resolve({ ok: true, json: async () => [mockItem] } as Response);
+      if (urlStr.endsWith('/items/item-1')) return Promise.resolve({ ok: true, json: async () => mockItem } as Response);
       if (urlStr.endsWith('/history')) return Promise.resolve({ ok: true, json: async () => mockHistory } as Response);
       return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
     });
@@ -161,7 +161,7 @@ describe('ItemDetail', () => {
   it('handles case with no history', async () => {
     vi.mocked(fetch).mockImplementation((url) => {
       const urlStr = String(url);
-      if (urlStr.endsWith('/items')) return Promise.resolve({ ok: true, json: async () => [mockItem] } as Response);
+      if (urlStr.endsWith('/items/item-1')) return Promise.resolve({ ok: true, json: async () => mockItem } as Response);
       if (urlStr.endsWith('/history')) return Promise.resolve({ ok: true, json: async () => null } as Response); // null or empty
       return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
     });

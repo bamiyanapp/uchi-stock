@@ -41,9 +41,6 @@ describe("StockList 家族切替 (issue #719)", () => {
           json: () => Promise.resolve([{ userId: "family-1", displayName: "家族A" }]),
         });
       }
-      if (url.includes("/estimate")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-      }
       return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
     });
   });
@@ -75,9 +72,6 @@ describe("StockList 家族切替 (issue #719)", () => {
           json: () => Promise.resolve([{ userId: "family-1", displayName: "家族A" }]),
         });
       }
-      if (url.includes("/estimate")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-      }
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve([{
@@ -95,6 +89,13 @@ describe("StockList 家族切替 (issue #719)", () => {
     expect(screen.getByText("トイレットペーパー")).toBeInTheDocument();
   });
 
+  it("一覧取得で品目ごとのestimate APIを呼ばず、基準日を渡す (issue #725)", async () => {
+    renderList();
+    await waitFor(() => expect(itemsCalls().length).toBeGreaterThan(0));
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/estimate"))).toBe(false);
+    expect(itemsCalls()[0]).toContain("date=");
+  });
+
   it("デモ・ゲストでは家族一覧APIを呼ばない", async () => {
     renderList("test-user", true);
     await waitFor(() => expect(itemsCalls().length).toBeGreaterThan(0));
@@ -110,9 +111,6 @@ describe("StockList エラー表示 (issue #724)", () => {
     fetchMock.mockImplementation((url: string) => {
       if (url.includes("/families")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-      }
-      if (url.includes("/estimate")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
       }
       itemsAttempts += 1;
       if (itemsAttempts === 1) {
@@ -136,9 +134,6 @@ describe("StockList エラー表示 (issue #724)", () => {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes("/families")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-      }
-      if (url.includes("/estimate")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
       }
       if (init?.method === "DELETE") {
         return Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve({}) });

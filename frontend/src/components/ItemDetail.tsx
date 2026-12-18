@@ -10,7 +10,7 @@ import ItemHistoryTable from "./ItemHistoryTable";
 import StockAmount from "./StockAmount";
 import type { Item, HistoryEntry, Estimate } from "../types";
 import { appendUserIdQuery } from "../utils";
-import { useApi } from "../api";
+import { useApi, ApiError } from "../api";
 import { toUserMessage } from "../errorMessages";
 
 
@@ -36,7 +36,7 @@ const ItemDetail = () => {
 
   const homePath = userId && userId !== 'test-user' && userId !== 'pending' ? `/${userId}` : "/";
 
-  // アイテム・履歴・推定の3種のデータ取得は「パスへGETし、失敗時はログを
+  // 履歴のデータ取得は「パスへGETし、失敗時はログを
   // 出してnullを返す」という同一の形のため共通化する（issue #633、
   // sonarjs/cognitive-complexityの上限対応で元のfetchDataから抽出）
   const fetchFromApi = useCallback(async (path: string, errorLabel: string) => {
@@ -53,12 +53,17 @@ const ItemDetail = () => {
 
     setLoadError(null);
     try {
-      const itemsData = await apiFetch<Item[]>("/items", { targetUserId });
-      if (Array.isArray(itemsData)) {
-        setItem(itemsData.find((i) => i.itemId === itemId) ?? null);
-      }
+      // 1品目だけを取得する。estimateも同梱される（issue #725）
+      const itemData = await apiFetch<Item>(`/items/${itemId}`, { targetUserId });
+      setItem(itemData ?? null);
+      setEstimate(itemData?.estimate ?? null);
     } catch (error) {
-      // 取得失敗を「削除済み」と表示しない（issue #724）
+      // 404は従来どおり「見つからない」表示へ。取得失敗を
+      // 「削除済み」と表示しない（issue #724）
+      if (error instanceof ApiError && error.status === 404) {
+        setItem(null);
+        return;
+      }
       console.error("Error fetching item:", error);
       setLoadError(toUserMessage(error));
       return;
@@ -66,9 +71,6 @@ const ItemDetail = () => {
 
     const historyData = await fetchFromApi(`/items/${itemId}/history`, "history");
     setHistory(Array.isArray(historyData) ? historyData : []);
-
-    const estimateData = await fetchFromApi(`/items/${itemId}/estimate`, "estimate");
-    if (estimateData) setEstimate(estimateData as Estimate);
   }, [itemId, userId, fetchFromApi, apiFetch, targetUserId]);
 
   useEffect(() => {

@@ -12,6 +12,8 @@ const mockItems = [
     currentStock: 5,
     unit: "ロール",
     updatedAt: new Date().toISOString(),
+    // estimateは一覧応答に同梱される（issue #725）
+    estimate: { predictedStock: 5, stockPercentage: 50 },
   },
 ];
 
@@ -42,13 +44,7 @@ const renderHome = () => {
 describe("Home Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes("/estimate")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ predictedStock: 5, stockPercentage: 50 }),
-        });
-      }
+    fetchMock.mockImplementation(() => {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(mockItems),
@@ -110,16 +106,12 @@ describe("Home Component", () => {
   });
 
   it("displays predicted stock when available", async () => {
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes("/estimate")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ predictedStock: 3, stockPercentage: 60 }),
-        });
-      }
+    fetchMock.mockImplementation(() => {
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve(mockItems),
+        json: () => Promise.resolve(
+          mockItems.map((item) => ({ ...item, estimate: { predictedStock: 3, stockPercentage: 60 } }))
+        ),
       });
     });
 
@@ -143,16 +135,11 @@ describe("Home Component", () => {
         currentStock: 5,
         unit: "ロール",
         updatedAt: pastDate.toISOString(),
+        estimate: { predictedStock: 5, currentStock: 5, stockPercentage: 50 },
       },
     ];
 
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes("/estimate")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ predictedStock: 5, currentStock: 5, stockPercentage: 50 }),
-        });
-      }
+    fetchMock.mockImplementation(() => {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(pastItems),
@@ -177,16 +164,11 @@ describe("Home Component", () => {
         currentStock: 5,
         unit: "ロール",
         updatedAt: pastDate.toISOString(),
+        estimate: { predictedStock: 3, currentStock: 5, stockPercentage: 30 },
       },
     ];
 
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes("/estimate")) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ predictedStock: 3, currentStock: 5, stockPercentage: 30 }),
-        });
-      }
+    fetchMock.mockImplementation(() => {
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve(pastItems),

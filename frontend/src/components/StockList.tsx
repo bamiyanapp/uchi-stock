@@ -4,7 +4,7 @@ import { useUser } from "../contexts/UserContext";
 import StockItemCard from "./StockItemCard";
 import AddItemForm from "./AddItemForm";
 import FamilySwitcher from "./FamilySwitcher";
-import type { Item, FamilyMember, Estimate } from "../types";
+import type { Item, FamilyMember } from "../types";
 import { useApi } from "../api";
 import { toUserMessage } from "../errorMessages";
 
@@ -80,30 +80,16 @@ function StockList({
     setLoading(true);
     setLoadError(null);
     try {
+      // estimateは一覧応答に同梱される（issue #725）。基準日を渡し、
+      // 品目ごとの/estimate呼び出し（N+1）は行わない
       const data = await apiFetch<Item[]>("/items", {
         demo: isDemo,
         targetUserId: selectedUserId,
+        query: { date: selectedDate.toISOString() },
       });
       const itemsList = Array.isArray(data) ? data : [];
 
-      // 各アイテムの在庫切れ予想を取得
-      const itemsWithEstimates = await Promise.all(
-        itemsList.map(async (item) => {
-          try {
-            const estData = await apiFetch<Estimate>(`/items/${item.itemId}/estimate`, {
-              demo: isDemo,
-              targetUserId: selectedUserId,
-              query: { date: selectedDate.toISOString() },
-            });
-            return { ...item, estimate: estData };
-          } catch (error) {
-            console.error(`Error fetching estimate for item ${item.itemId}:`, error);
-            return { ...item, estimate: null };
-          }
-        })
-      );
-
-      setItems(itemsWithEstimates);
+      setItems(itemsList);
     } catch (error) {
       console.error("[StockList] fetchItems error:", error);
       setLoadError(toUserMessage(error));

@@ -6,7 +6,7 @@ import Header from "./Header";
 import NotFound from "./NotFound";
 import type { Item } from "../types";
 import { appendUserIdQuery } from "../utils";
-import { useApi } from "../api";
+import { useApi, ApiError } from "../api";
 import { toUserMessage } from "../errorMessages";
 import DirectStockCorrection from "./DirectStockCorrection";
 
@@ -34,12 +34,14 @@ const StockUpdate = () => {
     if (userId === 'pending') return;
 
     try {
-      const itemsData = await apiFetch<Item[]>("/items", { targetUserId });
-      if (Array.isArray(itemsData)) {
-        const currentItem = itemsData.find(i => i.itemId === itemId);
-        setItem(currentItem ?? null);
-      }
+      // 1品目だけを取得する（issue #725）
+      const itemData = await apiFetch<Item>(`/items/${itemId}`, { targetUserId });
+      setItem(itemData ?? null);
     } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setItem(null);
+        return;
+      }
       console.error("Error fetching item details:", error);
       setLoadError(toUserMessage(error));
     }

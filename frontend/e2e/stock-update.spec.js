@@ -4,19 +4,17 @@ import { captureScreenshot } from './screenshot.js';
 test.describe('Stock Update Page', () => {
   test.beforeEach(async ({ page }) => {
     // Mock API calls
-    await page.route('**/items', async route => {
+    await page.route('**/items/item-1', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([
-          {
-            itemId: 'item-1',
-            name: 'トイレットペーパー',
-            currentStock: 5,
-            unit: 'ロール',
-            updatedAt: '2026-01-01T00:00:00Z',
-          },
-        ]),
+        body: JSON.stringify({
+          itemId: 'item-1',
+          name: 'トイレットペーパー',
+          currentStock: 5,
+          unit: 'ロール',
+          updatedAt: '2026-01-01T00:00:00Z',
+        }),
       });
     });
 
@@ -54,8 +52,15 @@ test.describe('Stock Update Page', () => {
     await page.route('**/items/*/history', async route => {
         await route.fulfill({ status: 200, body: JSON.stringify([]) });
     });
-    await page.route('**/items/*/estimate', async route => {
-        await route.fulfill({ status: 200, body: JSON.stringify({}) });
+    await page.route('**/items/item-1', async route => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            itemId: 'item-1', name: 'トイレットペーパー', currentStock: 15,
+            unit: 'ロール', updatedAt: '2026-01-01T00:00:00Z', estimate: null,
+          }),
+        });
     });
 
     // Submit

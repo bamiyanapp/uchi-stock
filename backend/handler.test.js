@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import {
   createItem,
   getItems,
+  getItem,
   updateItem,
   deleteItem,
   addStock,
@@ -267,6 +268,90 @@ describe('うちストック API', () => {
       ddbMock.on(QueryCommand).rejects(new Error('DynamoDB Error'));
       const result = await getItems({ headers: { 'x-user-id': TEST_USER } });
       expect(result.statusCode).toBe(500);
+    });
+  });
+
+  describe('getItemsのestimate同梱とgetItem (issue #725)', () => {
+    const itemWithRate = {
+      itemId: '1', name: 'Item 1', userId: TEST_USER, currentStock: 10,
+      averageConsumptionRate: 1, createdAt: '2022-12-20T12:00:00Z',
+    };
+    const history = [
+      { itemId: '1', userId: TEST_USER, type: 'purchase', quantity: 20, date: '2022-12-20T12:00:00Z' },
+      { itemId: '1', userId: TEST_USER, type: 'consumption', quantity: 1, date: '2023-01-01T12:00:00Z' },
+    ];
+
+    it('getItemsの応答にestimateが含まれ、date指定が予測へ反映される', async () => {
+      ddbMock.on(QueryCommand, { TableName: ITEMS_TABLE }).resolves({ Items: [itemWithRate] });
+      ddbMock.on(QueryCommand, { TableName: HISTORY_TABLE }).resolves({ Items: history });
+
+      const result = await getItems({
+        headers: { 'x-user-id': TEST_USER },
+        queryStringParameters: { date: '2023-01-06T12:00:00Z' },
+      });
+      expect(result.statusCode).toBe(200);
+      const body = JSON.parse(result.body);
+      // 基準日2023-01-06時点で予測在庫5、1日1個消費で5日後に在庫切れ
+      expect(body[0].estimate.predictedStock).toBe(5);
+      expect(body[0].estimate.estimatedDepletionDate).toBe('2023-01-11T12:00:00.000Z');
+      expect(body[0].updatedAt).toBe('2023-01-01T12:00:00Z');
+    });
+
+    it('履歴Queryは品目あたり1回で、複数ページを結合する', async () => {
+      const second = { ...itemWithRate, itemId: '2', name: 'Item 2' };
+      ddbMock.on(QueryCommand, { TableName: ITEMS_TABLE })
+        .resolves({ Items: [itemWithRate, second] });
+      // 1品目目は2ページ、2品目目は1ページで返る
+      ddbMock.on(QueryCommand, { TableName: HISTORY_TABLE })
+        .resolvesOnce({ Items: [history[0]], LastEvaluatedKey: { itemId: '1', date: history[0].date } })
+        .resolvesOnce({ Items: [history[1]] })
+        .resolves({ Items: history });
+
+      const result = await getItems({ headers: { 'x-user-id': TEST_USER } });
+      expect(result.statusCode).toBe(200);
+      const body = JSON.parse(result.body);
+      // 2ページ目の履歴まで結合できているためupdatedAtが新しい方になる
+      expect(body[0].updatedAt).toBe('2023-01-01T12:00:00Z');
+      const historyCalls = ddbMock.commandCalls(QueryCommand)
+        .filter((c) => c.args[0].input.TableName === HISTORY_TABLE);
+      // 品目2件で履歴Queryは3回（1品目目のページング1回分を含む）。
+      // estimate用の追加Queryは発生しない
+      expect(historyCalls).toHaveLength(3);
+      // 品目は並列に取得するため、2ページ目の呼び出しは最後になる
+      expect(historyCalls[2].args[0].input.ExclusiveStartKey)
+        .toEqual({ itemId: '1', date: history[0].date });
+    });
+
+    it('getItemはestimate付きで1品目を返す', async () => {
+      ddbMock.on(GetCommand, { TableName: ITEMS_TABLE }).resolves({ Item: itemWithRate });
+      ddbMock.on(QueryCommand, { TableName: HISTORY_TABLE }).resolves({ Items: history });
+
+      const result = await getItem({
+        headers: { 'x-user-id': TEST_USER },
+        pathParameters: { itemId: '1' },
+      });
+      expect(result.statusCode).toBe(200);
+      const body = JSON.parse(result.body);
+      expect(body.itemId).toBe('1');
+      expect(body.estimate.estimatedDepletionDate).toBeDefined();
+    });
+
+    it('getItemは品目が無ければ404を返す', async () => {
+      ddbMock.on(GetCommand, { TableName: ITEMS_TABLE }).resolves({});
+      const result = await getItem({
+        headers: { 'x-user-id': TEST_USER },
+        pathParameters: { itemId: 'missing' },
+      });
+      expect(result.statusCode).toBe(404);
+    });
+
+    it('getItemは家族権限が無ければ403を返す', async () => {
+      const result = await getItem({
+        headers: { 'x-user-id': TEST_USER },
+        pathParameters: { itemId: '1' },
+        queryStringParameters: { userId: 'someone-else' },
+      });
+      expect(result.statusCode).toBe(403);
     });
   });
 

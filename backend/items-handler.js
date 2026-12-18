@@ -1,9 +1,10 @@
-const { PutCommand, UpdateCommand, DeleteCommand, QueryCommand, BatchWriteCommand } = require("@aws-sdk/lib-dynamodb");
+const { PutCommand, GetCommand, UpdateCommand, DeleteCommand, QueryCommand, BatchWriteCommand } = require("@aws-sdk/lib-dynamodb");
 const crypto = require("crypto");
 const { docClient, ITEMS_TABLE, HISTORY_TABLE } = require("./db-client");
 const { jsonResponse, HttpError, requireItemId, parseJsonBody, errorResponse } = require("./http-helpers");
 const { getUserId, resolveAuthorizedTargetUserId } = require("./auth");
 const { validateName, validateUnit, validateCurrentStock, validateMemo } = require("./validators");
+const { queryAllHistory, buildEstimate, parseReferenceDate } = require("./stock-handler");
 
 /**
  * 新しい品目を登録する。
@@ -58,31 +59,38 @@ exports.createItem = async (event) => {
 };
 
 /**
- * 各アイテムの最新の履歴日時を取得する。
+ * 品目へ、最新の履歴日時（updatedAt）と在庫切れ推定（estimate）を付ける。
+ * 履歴は品目あたり1回だけ全件取得し、両方の組み立てに使う（issue #725）。
+ * 以前は一覧取得の後に品目ごとのestimate APIが呼ばれ、履歴Queryも
+ * 品目あたり複数回発生していた。
  */
-const getLatestUpdateDate = async (itemId) => {
+const withUpdatedAtAndEstimate = async (item, targetUserId, referenceDate) => {
+  let history = [];
   try {
-    const { Items } = await docClient.send(new QueryCommand({
-      TableName: HISTORY_TABLE(),
-      KeyConditionExpression: "itemId = :itemId",
-      ScanIndexForward: false,
-      Limit: 1,
-      ExpressionAttributeValues: { ":itemId": itemId },
-    }));
-    return Items && Items.length > 0 ? Items[0].date : null;
+    history = await queryAllHistory(item.itemId, targetUserId);
   } catch (error) {
-    console.error(`Error fetching latest update date for item ${itemId}:`, error);
-    return null;
+    console.error(`Error fetching history for item ${item.itemId}:`, error);
   }
+  const latestDate = history.reduce(
+    (latest, entry) => (entry.date && (!latest || entry.date > latest) ? entry.date : latest),
+    null
+  );
+  return {
+    ...item,
+    updatedAt: latestDate || item.createdAt, // 履歴がない場合は作成日時を使用
+    estimate: buildEstimate(item, history, referenceDate),
+  };
 };
 
 /**
  * 登録されているすべての品目を取得する。
+ * クエリパラメータdate（省略時は現在）をestimateの基準日として受け付ける。
  */
 exports.getItems = async (event) => {
   try {
     const userId = await getUserId(event);
     const targetUserId = await resolveAuthorizedTargetUserId(event, userId, "You do not have permission to access these items.");
+    const referenceDate = parseReferenceDate(event);
 
     const { Items: items } = await docClient.send(new QueryCommand({
       TableName: ITEMS_TABLE(),
@@ -90,20 +98,42 @@ exports.getItems = async (event) => {
       ExpressionAttributeValues: { ":userId": targetUserId },
     }));
 
-    const itemsWithUpdatedAt = await Promise.all((items || []).map(async (item) => {
-      const latestDate = await getLatestUpdateDate(item.itemId);
-      return {
-        ...item,
-        updatedAt: latestDate || item.createdAt // 履歴がない場合は作成日時を使用
-      };
-    }));
+    const itemsWithEstimate = await Promise.all(
+      (items || []).map((item) => withUpdatedAtAndEstimate(item, targetUserId, referenceDate))
+    );
 
-    return jsonResponse(200, itemsWithUpdatedAt, event);
+    return jsonResponse(200, itemsWithEstimate, event);
   } catch (error) {
     return errorResponse(error, "getItems", event);
   }
 };
 
+/**
+ * 品目を1件取得する（issue #725）。
+ * getItemsの1要素と同じ形（updatedAt・estimate付き）で返し、無ければ404。
+ * 詳細・更新画面が1品目のために全品目を取得しなくて済むようにする。
+ */
+exports.getItem = async (event) => {
+  try {
+    const userId = await getUserId(event);
+    const targetUserId = await resolveAuthorizedTargetUserId(event, userId, "You do not have permission to access this item.");
+    const itemId = requireItemId(event);
+    const referenceDate = parseReferenceDate(event);
+
+    const { Item: item } = await docClient.send(new GetCommand({
+      TableName: ITEMS_TABLE(),
+      Key: { userId: targetUserId, itemId },
+    }));
+    if (!item) {
+      throw new HttpError(404, "Item not found");
+    }
+
+    return jsonResponse(
+      200, await withUpdatedAtAndEstimate(item, targetUserId, referenceDate), event);
+  } catch (error) {
+    return errorResponse(error, "getItem", event);
+  }
+};
 
 /**
  * 在庫数直接修正の履歴を記録し、応答用の品目を組み立てる（issue #729）。
