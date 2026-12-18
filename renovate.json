@@ -4,6 +4,11 @@
   "extends": ["github>bamiyanapp/dev-standards"],
   "packageRules": [
     {
+      "description": "メジャー（破壊的）依存更新は自動マージ対象外として手動確認を残すため、risk: highラベルを付ける（自動マージ方針）",
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["risk: high"]
+    },
+    {
       "description": "uses:行（github-actions）とself_ref:行（下のcustomManager）を、同じPRで同じバージョンへ更新する（issue #781）。",
       "matchPackageNames": [
         "bamiyanapp/dev-standards"
