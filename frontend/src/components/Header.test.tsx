@@ -61,4 +61,30 @@ describe("Header Component", () => {
 
     expect(logout).toHaveBeenCalled();
   });
+
+  it("closes the user menu with the Escape key, but not with other keys", () => {
+    const user = { displayName: "Test User", photoURL: null, uid: "uid123" } as unknown as UserContextValue['user'];
+    renderHeader({ user });
+
+    fireEvent.click(screen.getByRole("button", { name: "ユーザーメニュー" }));
+    expect(screen.getByText("ログアウト")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(screen.getByText("ログアウト")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("ログアウト")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ユーザーメニュー" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes the user menu when clicking outside it", () => {
+    const user = { displayName: "Test User", photoURL: null, uid: "uid123" } as unknown as UserContextValue['user'];
+    renderHeader({ user });
+
+    fireEvent.click(screen.getByRole("button", { name: "ユーザーメニュー" }));
+    expect(screen.getByText("ログアウト")).toBeInTheDocument();
+
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByText("ログアウト")).not.toBeInTheDocument();
+  });
 });
