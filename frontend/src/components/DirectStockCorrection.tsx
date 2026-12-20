@@ -14,8 +14,16 @@ export default function DirectStockCorrection({ unit, onSave }: DirectStockCorre
 
   const save = async () => {
     const value = Number(directStock);
-    if (directStock === "" || Number.isNaN(value) || value < 0) {
-      setError("実際の在庫数を0以上の数で入力してください。");
+    // 上限はbackendのvalidateCurrentStock（0〜100000）と揃える。
+    // 1e999のような無限大や上限超過を送ると、JSON化でnullになったり
+    // サーバー側で400になったりして、原因の分からない失敗になる（#925）
+    if (
+      directStock.trim() === "" ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > 100000
+    ) {
+      setError("実際の在庫数を0以上100000以下の数で入力してください。");
       return;
     }
     setSaving(true);
@@ -47,6 +55,7 @@ export default function DirectStockCorrection({ unit, onSave }: DirectStockCorre
           value={directStock}
           onChange={(e) => setDirectStock(e.target.value)}
           min="0"
+          max="100000"
           step="any"
         />
         <button className="btn btn-outline-primary" onClick={save} disabled={saving}>
