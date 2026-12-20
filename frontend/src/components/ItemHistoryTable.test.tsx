@@ -35,4 +35,26 @@ describe("ItemHistoryTable", () => {
     expect(screen.getAllByText("-").length).toBeGreaterThan(0);
     expect(screen.queryByText("0 個")).not.toBeInTheDocument();
   });
+
+  it("未知の種別と壊れた日付でも落ちず、不明として表示する（issue #925）", () => {
+    render(
+      <ItemHistoryTable
+        unit="個"
+        history={[
+          {
+            ...row("purchase", 1, 9),
+            type: "transfer" as HistoryEntry["type"],
+            date: "not-a-date",
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText("不明")).toBeInTheDocument();
+    expect(screen.getAllByText("-").length).toBeGreaterThan(0);
+  });
+
+  it("履歴が無ければ空である旨を表示する", () => {
+    render(<ItemHistoryTable unit="個" history={[]} />);
+    expect(screen.getByText("履歴がありません")).toBeInTheDocument();
+  });
 });

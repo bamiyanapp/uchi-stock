@@ -38,12 +38,17 @@ export default function ItemHistoryTable({ history, unit }: ItemHistoryTableProp
             </thead>
             <tbody>
               {history.length > 0 ? (
-                history.map((h) => (
+                history.map((h) => {
+                  // API側で種別が増えた場合や日付が壊れている場合でも、
+                  // 履歴画面全体が落ちないよう表示側で受け止める（issue #925）
+                  const typeInfo = TYPE_LABELS[h.type] ?? { label: "不明", badgeClass: "bg-secondary" };
+                  const date = new Date(h.date);
+                  return (
                   <tr key={h.historyId}>
-                    <td>{new Date(h.date).toLocaleString()}</td>
+                    <td>{Number.isNaN(date.getTime()) ? "-" : date.toLocaleString()}</td>
                     <td>
-                      <span className={`badge ${TYPE_LABELS[h.type].badgeClass}`}>
-                        {TYPE_LABELS[h.type].label}
+                      <span className={`badge ${typeInfo.badgeClass}`}>
+                        {typeInfo.label}
                       </span>
                     </td>
                     <td>{h.type === "creation" ? "-" : `${h.quantity} ${unit}`}</td>
@@ -52,7 +57,8 @@ export default function ItemHistoryTable({ history, unit }: ItemHistoryTableProp
                     </td>
                     <td className="text-muted">{h.memo || "-"}</td>
                   </tr>
-                ))
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={5} className="text-center py-4 text-muted">
