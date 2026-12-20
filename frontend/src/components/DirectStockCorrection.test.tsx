@@ -18,7 +18,7 @@ describe("DirectStockCorrection", () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<DirectStockCorrection unit="個" onSave={onSave} />);
     fireEvent.click(saveButton());
-    expect(await screen.findByRole("alert")).toHaveTextContent("実際の在庫数を0以上の数で入力してください。");
+    expect(await screen.findByRole("alert")).toHaveTextContent("実際の在庫数を0以上100000以下の数で入力してください。");
     fireEvent.change(input(), { target: { value: "-1" } });
     fireEvent.click(saveButton());
     expect(screen.getByRole("alert")).toBeInTheDocument();
@@ -53,5 +53,19 @@ describe("DirectStockCorrection", () => {
     await waitFor(() => expect(saveButton()).toBeEnabled());
     // エラー表示は呼び出し側（フォーム上部）の担当
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("無限大・上限超過では保存せず、入力エラーを表示する", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<DirectStockCorrection unit="個" onSave={onSave} />);
+    fireEvent.change(input(), { target: { value: "1e999" } });
+    fireEvent.click(saveButton());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "実際の在庫数を0以上100000以下の数で入力してください。",
+    );
+    fireEvent.change(input(), { target: { value: "100001" } });
+    fireEvent.click(saveButton());
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
