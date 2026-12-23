@@ -2,5 +2,9 @@
 // ネストしたテンプレートリテラル（sonarjs/no-nested-template-literals）を
 // 避けるための共通ヘルパー（issue #633）。
 export function appendUserIdQuery(path: string, userId: string | null | undefined): string {
-  return userId ? `${path}?userId=${userId}` : path;
+  if (!userId) return path;
+  // userIdに「&」「#」等が含まれても別のパラメータやフラグメントとして
+  // 解釈されないよう符号化し、既にクエリがあるパスでは「&」でつなぐ。
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}userId=${encodeURIComponent(userId)}`;
 }
