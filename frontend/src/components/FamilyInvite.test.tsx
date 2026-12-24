@@ -109,4 +109,54 @@ describe("FamilyInvite", () => {
     unmount();
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
   });
+
+  it("招待URL欄・コピー結果・発行中の状態を読み上げで把握できる (issue #741)", async () => {
+    let resolveInvitation: (value: Response) => void = () => {};
+    const fetchMock = vi.fn<typeof fetch>((url) =>
+      String(url).includes("/invitations")
+        ? new Promise((resolve) => { resolveInvitation = resolve; })
+        : Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(
+      <UserContext.Provider
+        value={
+          {
+            userId: "me",
+            user: null,
+            login: vi.fn(),
+            logout: vi.fn(),
+            loading: false,
+            getIdToken: vi.fn().mockResolvedValue("token"),
+          } as unknown as UserContextValue
+        }
+      >
+        <MemoryRouter>
+          <FamilyInvite />
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
+    // ヘッダーを含めても、h1は画面の見出し1つだけである
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("家族を招待・管理");
+
+    fireEvent.click(screen.getByRole("button", { name: "招待URLを発行する" }));
+    expect(screen.getByRole("status")).toHaveTextContent("発行中...");
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/invitations"))).toBe(true)
+    );
+    resolveInvitation({ ok: true, json: () => Promise.resolve({ invitationToken: "token-1" }) } as Response);
+
+    const urlInput = await screen.findByRole("textbox", { name: "招待URL" });
+    expect((urlInput as HTMLInputElement).value).toMatch(/invite\/token-1$/);
+
+    // 通知領域はコピー前から存在し、その中の文言だけが変わる
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "コピー" }));
+    expect(status).toHaveTextContent("コピーしました！");
+    expect(writeText).toHaveBeenCalledWith((urlInput as HTMLInputElement).value);
+    vi.unstubAllGlobals();
+  });
 });

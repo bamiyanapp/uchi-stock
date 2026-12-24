@@ -14,7 +14,7 @@ export default function FamilySwitcher({ families, selectedUserId, ownUserId, on
 
   return (
     <div className="mb-4">
-      <span id="family-switcher-label" className="form-label fw-bold">表示する在庫を選択</span>
+      <span id="family-switcher-label" className="form-label d-inline-block fw-bold">表示する在庫を選択</span>
       <div className="d-flex gap-2 overflow-auto pb-2" role="group" aria-labelledby="family-switcher-label">
         <button
           className={`btn btn-sm ${selectedUserId === ownUserId ? 'btn-primary' : 'btn-outline-primary'} text-nowrap`}

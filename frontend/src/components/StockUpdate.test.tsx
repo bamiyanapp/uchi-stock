@@ -185,4 +185,39 @@ describe('StockUpdate', () => {
     expect((screen.getByLabelText(/消費した量/) as HTMLInputElement).value).toBe('0');
     expect((screen.getByLabelText(/新しく購入した量/) as HTMLInputElement).value).toBe('3');
   });
+
+  it('メモ欄と増減ボタンを、ラベル・名前で特定して操作できる (issue #741)', async () => {
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => mockItem } as Response);
+    renderComponent();
+
+    const memo = await screen.findByLabelText('メモ（任意）');
+    fireEvent.change(memo, { target: { value: '特売' } });
+    expect(memo).toHaveValue('特売');
+
+    const consumption = screen.getByLabelText(/消費した量/);
+    fireEvent.click(screen.getByRole('button', { name: '消費量を1増やす' }));
+    expect(consumption).toHaveValue(1);
+    fireEvent.click(screen.getByRole('button', { name: '消費量を1減らす' }));
+    expect(consumption).toHaveValue(0);
+
+    const purchase = screen.getByLabelText(/新しく購入した量/);
+    fireEvent.click(screen.getByRole('button', { name: '購入量を1増やす' }));
+    expect(purchase).toHaveValue(1);
+    fireEvent.click(screen.getByRole('button', { name: '購入量を1減らす' }));
+    expect(purchase).toHaveValue(0);
+  });
+
+  it('読み込み中・保存中のスピナーに読み上げ用の文言がある (issue #741)', async () => {
+    vi.mocked(fetch).mockImplementation((url) =>
+      String(url).includes('/stock')
+        ? new Promise<Response>(() => {})
+        : Promise.resolve({ ok: true, json: async () => mockItem } as Response)
+    );
+    renderComponent();
+    expect(screen.getByRole('status')).toHaveTextContent('読み込み中...');
+
+    fireEvent.click(await screen.findByRole('button', { name: '購入量を1増やす' }));
+    fireEvent.click(screen.getByRole('button', { name: '更新を保存する' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('保存中...');
+  });
 });

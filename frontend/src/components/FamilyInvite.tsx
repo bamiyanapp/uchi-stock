@@ -127,7 +127,7 @@ const FamilyInvite = () => {
               onClick={createInvitation}
               disabled={loading}
             >
-              {loading && <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>}
+              {loading && <span className="spinner-border spinner-border-sm" role="status"><span className="visually-hidden">発行中...</span></span>}
               招待URLを発行する
             </button>
           ) : (
@@ -148,7 +148,10 @@ const FamilyInvite = () => {
                   コピー
                 </button>
               </div>
-              {copySuccess && <div className="text-success small mb-3" role="status">{copySuccess}</div>}
+              {/* 後から追加した通知領域は読み上げられないことがあるため、領域は常に置き、中身だけを変える */}
+              <div role="status">
+                {copySuccess && <div className="text-success small mb-3">{copySuccess}</div>}
+              </div>
               <button 
                 className="btn btn-link btn-sm p-0 d-flex align-items-center gap-1" 
                 onClick={() => setInvitationToken("")}
