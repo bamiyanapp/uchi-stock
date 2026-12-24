@@ -12,6 +12,8 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
+  # 自動マージの後に、待機中のイシューの拾い直し（claude-repick.yml）を起動するため（issue #983）
+  actions: write
 
 jobs:
   ci:
@@ -41,5 +43,7 @@ jobs:
       # docs/*.md・README.md・CLAUDE.mdへtextlintを有効化する（uchi-stock issue #651）
       enable_text_lint: true
       text_lint_paths: "docs/*.md,README.md,CLAUDE.md"
+      # 自動マージの後に、待機中のイシューを拾い直す（連鎖。dev-standards issue #2065、uchi-stock issue #983）
+      post_merge_workflows: "claude-repick.yml"
     secrets:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
