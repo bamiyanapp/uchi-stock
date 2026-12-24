@@ -58,6 +58,21 @@ describe("StockItemCard 在庫割合の色分け", () => {
 });
 
 describe("StockItemCard 枯渇予測とリンク", () => {
+  it("消費データが無く予測日が返らなければ、予測できない旨を表示する（issue #732）", () => {
+    renderCard({
+      item: item({
+        estimate: {
+          estimatedDepletionDate: null,
+          dailyConsumption: 0,
+          message: "No consumption data available",
+        },
+      }),
+    });
+
+    expect(screen.getByText("履歴が少ないため、まだ予測できません")).toBeInTheDocument();
+    expect(screen.queryByText(/あと約/)).not.toBeInTheDocument();
+  });
+
   it("枯渇予測日があれば残り日数を表示し、家族表示中はリンクへuserIdを付ける", () => {
     renderCard({
       item: item({
