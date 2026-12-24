@@ -87,4 +87,15 @@ describe("Header Component", () => {
     fireEvent.mouseDown(document.body);
     expect(screen.queryByText("ログアウト")).not.toBeInTheDocument();
   });
+
+  it("アプリ名を見出しにせず、各画面のh1と重複させない (issue #741)", () => {
+    renderHeader();
+    expect(screen.getByRole("link", { name: "うちストック" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  it("認証確認中のスピナーに読み上げ用の文言がある (issue #741)", () => {
+    renderHeader({ loading: true });
+    expect(screen.getByRole("status")).toHaveTextContent("読み込み中...");
+  });
 });

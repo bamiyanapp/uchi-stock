@@ -57,7 +57,7 @@ export default function AddItemForm({
               disabled={isSubmitting}
             >
               {isSubmitting ? (
-                <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                <span className="spinner-border spinner-border-sm" role="status"><span className="visually-hidden">登録中...</span></span>
               ) : (
                 "登録する"
               )}

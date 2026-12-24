@@ -47,7 +47,8 @@ describe("AddItemForm Component", () => {
 
   it("送信中はボタンを無効化し、文言の代わりにスピナーを出す", () => {
     renderForm({ isSubmitting: true });
-    const button = screen.getByRole("button");
+    // 文言が消えてもボタンの名前が空にならない（issue #741）
+    const button = screen.getByRole("button", { name: "登録中..." });
     expect(button).toBeDisabled();
     expect(screen.queryByText("登録する")).not.toBeInTheDocument();
     expect(button.querySelector(".spinner-border")).not.toBeNull();
