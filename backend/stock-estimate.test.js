@@ -64,6 +64,16 @@ describe('getEstimatedDepletionDate', () => {
     expect(body.currentStock).toBe(10);
   });
 
+  it('dailyConsumptionは小数第2位までに丸めた数値で返す（issue #732）', async () => {
+    mockItem({ averageConsumptionRate: 14 / 15 }); // 0.9333...
+    mockHistory([PURCHASE]);
+
+    const { statusCode, body } = await estimate();
+
+    expect(statusCode).toBe(200);
+    expect(body.dailyConsumption).toBe(0.93);
+  });
+
   it('should return 404 if item is not found', async () => {
     ddbMock.on(GetCommand).resolves({ Item: null });
     expect((await estimate()).statusCode).toBe(404);

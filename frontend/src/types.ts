@@ -2,10 +2,12 @@
 // フロントエンド側で必要な範囲のみを定義する。
 
 export interface Estimate {
-  estimatedDepletionDate?: string;
+  /** 消費データが無く予測できない場合はnull */
+  estimatedDepletionDate?: string | null;
   dailyConsumption?: number;
   predictedStock?: number;
-  stockPercentage?: number;
+  /** 割合の基準となる数量が無い場合はnull */
+  stockPercentage?: number | null;
   message?: string;
 }
 
