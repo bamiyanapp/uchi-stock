@@ -48,7 +48,6 @@
 ### 運用・管理
 - [運用ガイド](docs/operations-guide.md): バックアップ、復旧、監視手順
 - [リリースガイド](docs/release-guide.md): バージョン管理とリリース手順
-- [メンテナンス記録](docs/maintenance.md): 定期的な保守作業のログ
 
 ---
 

@@ -9,6 +9,7 @@
 - [3. エンドポイント詳細](#3-エンドポイント詳細)
 - [4. 認証](#4-認証)
 - [5. エラーレスポンス](#5-エラーレスポンス)
+- [6. 入力値の制約](#6-入力値の制約)
 
 ---
 
@@ -38,15 +39,16 @@
 
 ## 2. 共通仕様
 
-### 家族の在庫を指定するクエリパラメータ
+### クエリパラメータ
 
-次のエンドポイントは、クエリパラメータ `?userId=<ユーザーID>` で対象ユーザーを指定できます。
-対象は `createItem`・`getItems`・`updateItem`・`addStock`・`consumeStock` です。
-`getConsumptionHistory`・`getEstimatedDepletionDate` も対象です。
-指定したユーザーが家族関係に無い場合は `403` を返します。
-省略した場合は、リクエストしたユーザー自身が対象になります。
+| パラメータ | 対象 | 説明 |
+| :--- | :--- | :--- |
+| `userId` | `/items` で始まるすべてのエンドポイント | 対象の在庫の所有者。省略時はリクエストしたユーザー自身 |
+| `date` | `getItems`・`getItem`・`getEstimatedDepletionDate` | 在庫切れ推定の基準日。省略時、または解釈できない日時の場合は現在時刻 |
+
+`?userId=` に家族関係の無いユーザーを指定した場合は `403` を返します。
 品目の削除（`deleteItem`）は所有者本人のみが行えます。
-`?userId=` に自分以外のユーザーを指定した場合は `403` を返します。
+そのため `deleteItem` では、家族であっても自分以外を指定すると `403` を返します。
 
 ### 品目オブジェクト
 
@@ -65,18 +67,23 @@
 }
 ```
 
-`averageConsumptionRate` は、消費の記録後に付与される項目です。
-未記録の品目では含まれない場合があります。
+`averageConsumptionRate` は、消費の記録時に保存される項目です。
+消費を一度も記録していない品目には含まれません。
 
 ---
 
 ## 3. エンドポイント詳細
 
+返しうるステータスコードの一覧は「[5. エラーレスポンス](#5-エラーレスポンス)」を参照してください。
+
 ### POST /items（createItem）
 
-リクエストボディは `{ "name": "品目名", "unit": "単位" }` です。
-どちらも必須であり、欠けている場合は `400` を返します。
-成功時は `201` と、作成した品目オブジェクトを返します。
+```json
+{ "name": "トイレットペーパー", "unit": "ロール" }
+```
+
+`name`・`unit` はどちらも必須であり、欠けている場合は `400` を返します。
+成功時は `201` と、作成した品目オブジェクトを返します。在庫数は `0` です。
 あわせて、種類 `creation` の履歴を1件記録します。
 `?userId=` で家族を指定した場合は、家族の在庫として作成します。
 履歴の `userId` は所有者、`actorUserId` は操作したユーザーになります。
@@ -88,25 +95,25 @@
 履歴が無い品目は、作成日時が使われます。
 各品目には、在庫切れ推定 `estimate` が含まれます。
 形は `GET /items/{itemId}/estimate` の応答と同じです。
-クエリパラメータ `?date=<日時>` で、推定の基準日を指定できます。
-解釈できない日時は無視され、現在時刻が基準になります。
 
 ### GET /items/{itemId}（getItem）
 
 品目オブジェクトを1件、`200` で返します。
 形は `GET /items` の各要素と同じで、`estimate` を含みます。
-`?date=` で推定の基準日を指定できます。
 品目が存在しない場合は `404` を返します。
-家族権限が無い `?userId=` を指定した場合は `403` を返します。
 
 ### PUT /items/{itemId}（updateItem）
 
-リクエストボディで `name`・`unit`・`currentStock` のいずれかを指定します。
-指定した項目だけが更新されます。
+```json
+{ "name": "品目名", "unit": "単位", "currentStock": 8, "memo": "棚卸し" }
+```
+
+`name`・`unit`・`currentStock` のうち、指定した項目だけが更新されます。
 1つも指定が無い場合は `400` を返します。
 成功時は `200` と、更新後の品目オブジェクトを返します。
 `currentStock` を含む場合（在庫数の直接修正）は、種類 `update` の履歴を1件記録します。
 履歴の `quantity` は符号付きの差分、`newStock` は修正後の在庫数です。
+`memo` は省略可能で、この履歴にだけ保存されます。省略時は `Stock corrected directly` が入ります。
 品目名・単位だけの変更では履歴を記録しません。存在しない品目は `404` です。
 
 ### DELETE /items/{itemId}（deleteItem）
@@ -114,19 +121,24 @@
 成功時は `204` を返します。レスポンスボディはありません。
 品目に紐づく履歴もあわせて削除します。
 存在しない品目の場合は `404` を返します。
-`?userId=` に自分以外のユーザーを指定した場合は `403` を返します。
 
 ### POST /items/{itemId}/stock（addStock）
 
-リクエストボディは `{ "quantity": 5, "date": "任意", "memo": "任意" }` です。
-`quantity` は必須であり、正の数でなければ `400` を返します。
+```json
+{ "quantity": 5, "date": "2026-12-17T00:00:00.000Z", "memo": "まとめ買い" }
+```
+
+`quantity` は必須です。`date`・`memo` は省略できます。
 `date` を省略した場合は、リクエスト時刻が使われます。
 種類 `purchase` の履歴を記録し、在庫数を増やします。
 成功時は `200` と、更新後の品目オブジェクトを返します。
+存在しない品目は `404` です。
+同じ品目に同じ `date` の履歴が既にある場合は `409` を返し、何も記録しません。
 
 ### POST /items/{itemId}/consume（consumeStock）
 
-リクエストボディは `addStock` と同じ形です。
+リクエストボディと、`404`・`409` の条件は `addStock` と同じです。
+加えて、在庫数が `quantity` に満たない場合も `409` を返します。
 種類 `consumption` の履歴を記録し、在庫数を減らします。
 あわせて平均消費ペースを再計算し、品目へ保存します。
 成功時は `200` と、更新後の品目オブジェクトを返します。
@@ -134,15 +146,54 @@
 ### GET /items/{itemId}/history（getConsumptionHistory）
 
 履歴オブジェクトの配列を、日時の降順で `200` で返します。
-履歴は `userId`・`historyId`・`itemId`・`type` を持ちます。
-ほかに `quantity`・`date`・`memo` を持ちます。
+履歴が無い場合や、品目が存在しない場合は空の配列を返します。
+
+```json
+[
+  {
+    "userId": "所有者のユーザーID",
+    "actorUserId": "操作したユーザーのID",
+    "historyId": "履歴ID（UUID）",
+    "itemId": "品目ID（UUID）",
+    "type": "update",
+    "quantity": -2,
+    "newStock": 8,
+    "date": "2026-12-17T00:00:00.000Z",
+    "memo": "棚卸し"
+  }
+]
+```
+
 `type` は `creation`・`purchase`・`consumption`・`update` のいずれかです。
+`newStock` は `update` の履歴だけが持ちます。
+`memo` は、購入・消費の記録時に省略した場合は含まれません。
+古い履歴には `actorUserId`・`newStock` が無い場合があります。
 
 ### GET /items/{itemId}/estimate（getEstimatedDepletionDate）
 
-クエリパラメータ `?date=<日時>` で、推定の基準日を指定できます。
-解釈できない日時は無視され、現在時刻が基準になります。
 品目が存在しない場合は `404` を返します。
+推定できる場合は、次の形を `200` で返します。
+
+```json
+{
+  "estimatedDepletionDate": "2026-12-31T00:00:00.000Z",
+  "dailyConsumption": 0.5,
+  "predictedStock": 7,
+  "lastPurchaseQuantity": 10,
+  "stockPercentage": 70,
+  "currentStock": 8
+}
+```
+
+| 項目 | 説明 |
+| :--- | :--- |
+| `estimatedDepletionDate` | 在庫切れの推定日 |
+| `dailyConsumption` | 1日あたりの消費量（数値） |
+| `predictedStock` | 基準日時点の予測在庫 |
+| `lastPurchaseQuantity` | 在庫割合の基準となる数量。直近の購入数量、または直接修正後の在庫数など。無い場合は `null` |
+| `stockPercentage` | 基準の数量に対する予測在庫の割合（0〜100）。基準が無い、または0の場合は `null` |
+| `currentStock` | 記録上の現在の在庫数 |
+
 消費データが無い場合は、次の形を `200` で返します。
 
 ```json
@@ -154,13 +205,9 @@
 }
 ```
 
-推定できる場合は `estimatedDepletionDate` に推定日が入ります。
-`dailyConsumption` は1日あたりの消費量です。
-数値で返ります。
-
 ### POST /invitations（createInvitation）
 
-リクエストボディは不要です。
+リクエストボディは不要です。ゲスト（`test-user`）は `403` です。
 成功時は `201` と、次の形を返します。
 
 ```json
@@ -190,10 +237,14 @@
 
 ### POST /invitations/accept（acceptInvitation）
 
-リクエストボディは `{ "invitationToken": "招待トークン" }` です。
+```json
+{ "invitationToken": "招待トークン" }
+```
+
 トークンが無い場合は `400` を返します。
-招待が存在しない場合は `404` を返します。
+招待が存在しない・期限切れ・受諾済みの場合は `404` を返します。
 自分自身の招待を受諾しようとした場合は `400` を返します。
+ゲスト（`test-user`）は `403` です。
 成功時は双方向の家族関係を登録し、招待を削除します。
 レスポンスは `200` と、次の形です。
 
@@ -207,7 +258,18 @@
 ### GET /families（getFamilies）
 
 家族関係にあるユーザーの配列を `200` で返します。
-各要素は `userId`・`displayName`・`photoURL`・`email` を持ちます。
+
+```json
+[
+  {
+    "userId": "家族のユーザーID",
+    "displayName": "表示名",
+    "photoURL": "写真URLまたはnull",
+    "email": "メールアドレスまたはnull"
+  }
+]
+```
+
 プロフィールが未同期のユーザーは、表示名が `Unknown User` になります。
 
 ### DELETE /families/{familyUserId}（removeFamily）
@@ -215,13 +277,24 @@
 家族共有を解除します。双方向の家族関係を1つのトランザクションで削除します。
 成功時は `204` を返します。既に解除済みの場合も `204` です。
 どちらの当事者からでも解除できます。ゲスト（`test-user`）は `403` です。
+自分自身を指定した場合は `400` を返します。
 
 ### POST /report-client-error（reportClientError）
 
 認証不要のエンドポイントです。
 フロントエンドの ErrorBoundary が捕捉した例外を受け取ります。
-リクエストボディには、例外の `message` 等を含めます。
-内容が不正な場合は `400` を返します。
+
+```json
+{
+  "message": "例外のメッセージ",
+  "stack": "スタックトレース",
+  "componentStack": "Reactのコンポーネントスタック",
+  "url": "発生したページのURL"
+}
+```
+
+`message` は必須であり、無い場合は `400` を返します。ほかは省略できます。
+`message`・`url` は500文字、`stack`・`componentStack` は4000文字で切り詰めます。
 成功時は `200` と `{ "message": "Error reported successfully" }` を返します。
 受け取った内容は CloudWatch Logs へ記録されます。
 
@@ -262,7 +335,31 @@ API はエラー発生時に以下の形式の JSON レスポンスを返しま�
 - `401 Unauthorized`: 認証情報の欠如、無効なトークンなど。
 - `403 Forbidden`: 家族関係に無いユーザーの在庫を指定した場合など。
 - `404 Not Found`: 指定されたアイテムや招待が見つからない場合。
+- `409 Conflict`: 在庫不足での消費、または履歴の日時が重複した場合。
 - `500 Internal Server Error`: サーバー内部での予期せぬエラー。
+
+### エンドポイント別のステータスコード
+
+`500` は、すべてのエンドポイントで返る可能性があります。
+`401` は、認証不要の `reportClientError` を除くすべてで返る可能性があります。
+
+| 関数名 | 成功 | 401・500以外のエラー |
+| :--- | :--- | :--- |
+| createItem | `201` | `400`・`403` |
+| getItems | `200` | `403` |
+| getItem | `200` | `403`・`404` |
+| updateItem | `200` | `400`・`403`・`404` |
+| deleteItem | `204` | `403`・`404` |
+| addStock | `200` | `400`・`403`・`404`・`409` |
+| consumeStock | `200` | `400`・`403`・`404`・`409` |
+| getConsumptionHistory | `200` | `403` |
+| getEstimatedDepletionDate | `200` | `403`・`404` |
+| createInvitation | `201` | `403` |
+| acceptInvitation | `200` | `400`・`403`・`404` |
+| getInvitation | `200` | `400`・`403`・`404` |
+| getFamilies | `200` | なし |
+| removeFamily | `204` | `400`・`403` |
+| reportClientError | `200` | `400` |
 
 ---
 
