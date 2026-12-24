@@ -16,6 +16,10 @@ export function toUserMessage(error: unknown): string {
         return "対象が見つかりませんでした。既に削除された可能性があります。";
       case 409:
         return "他の人が先に更新した可能性があります。最新の状態を確認してください。";
+      case 400:
+        return "入力内容に問題があります。内容を確認して、もう一度お試しください。";
+      case 429:
+        return "アクセスが集中しています。少し時間をおいて、もう一度お試しください。";
       default:
         break;
     }
