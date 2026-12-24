@@ -68,6 +68,7 @@ package:
   # 本番のリクエスト処理に不要なファイル（テスト・seed・移行スクリプト・CSV等）をzipへ入れない
   patterns:
     - "!**/*.test.js"
+    - "!test-helpers.js"
     - "!seed*.js"
     - "!migrate*.js"
     - "!*.csv"

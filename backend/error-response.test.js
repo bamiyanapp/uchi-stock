@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import * as handler from './handler';
 
 // 各ハンドラーの応答ボディに、サーバー内部の情報が出ないことを固定する（issue #731）。
-// firebase-adminのgetterをspyOnで差し替える理由はhandler.test.jsを参照
+// firebase-adminのgetterをspyOnで差し替える理由はtest-helpers.jsを参照
 const requireCjs = createRequire(import.meta.url);
 const firebaseApp = requireCjs('firebase-admin/app');
 const firebaseAuth = requireCjs('firebase-admin/auth');

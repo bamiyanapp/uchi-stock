@@ -1,19 +1,12 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mockClient } from 'aws-sdk-client-mock';
-import { DynamoDBDocumentClient, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { describe, it, expect, vi } from 'vitest';
+import { PutCommand, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
 import { syncUserInfo, getUserId, checkFamilyPermission, resolveAuthorizedTargetUserId } from './auth';
+import { createItem } from './handler';
+import { ddbMock, setupHandlerTest, buildEvent, useProductionAuth, mockFirebaseAuth, USERS_TABLE } from './test-helpers';
 
-const ddbMock = mockClient(DynamoDBDocumentClient);
+setupHandlerTest();
 
 describe('syncUserInfo（issue #740）', () => {
-  beforeEach(() => {
-    ddbMock.reset();
-    process.env.USERS_TABLE_NAME = 'uchi-stock-app-users';
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-  });
-
   it('無条件のPutではなく、プロフィール変更か24時間経過を条件にしたUpdateを送る', async () => {
     ddbMock.on(UpdateCommand).resolves({});
 
@@ -27,7 +20,7 @@ describe('syncUserInfo（issue #740）', () => {
     const calls = ddbMock.commandCalls(UpdateCommand);
     expect(calls).toHaveLength(1);
     const input = calls[0].args[0].input;
-    expect(input.TableName).toBe('uchi-stock-app-users');
+    expect(input.TableName).toBe(USERS_TABLE);
     expect(input.Key).toEqual({ userId: 'user-1' });
     expect(input.ConditionExpression).toContain('email <> :email');
     expect(input.ConditionExpression).toContain('displayName <> :displayName');
@@ -58,20 +51,9 @@ describe('syncUserInfo（issue #740）', () => {
 
 // 認可経路のテスト（issue #737）
 describe('getUserId（issue #737）', () => {
-  beforeEach(() => {
-    ddbMock.reset();
-    process.env.FAMILIES_TABLE_NAME = 'families';
-    delete process.env.ALLOW_INSECURE_USER_ID;
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
-
   it('headersが無ければ401', async () => {
     await expect(getUserId({})).rejects.toMatchObject({ statusCode: 401 });
     await expect(getUserId(null)).rejects.toMatchObject({ statusCode: 401 });
-  });
-
-  it('x-user-id: test-user は認証なしで通る', async () => {
-    await expect(getUserId({ headers: { 'x-user-id': 'test-user' } })).resolves.toBe('test-user');
   });
 
   it('NODE_ENV=test ではx-user-idフォールバックが効く', async () => {
@@ -79,44 +61,111 @@ describe('getUserId（issue #737）', () => {
     await expect(getUserId({ headers: { 'X-User-Id': 'user-9' } })).resolves.toBe('user-9');
   });
 
-  it('本番相当（test以外・ALLOW_INSECURE_USER_ID無し）では401', async () => {
-    const original = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-    try {
-      await expect(getUserId({ headers: { 'x-user-id': 'user-9' } })).rejects.toMatchObject({
-        statusCode: 401,
-      });
-    } finally {
-      process.env.NODE_ENV = original;
-    }
-  });
+  describe('本番の認証条件（NODE_ENV=production・ALLOW_INSECURE_USER_ID=false）', () => {
+    const decodedToken = {
+      uid: 'uid123',
+      email: 'test@example.com',
+      name: 'Test User',
+      picture: 'https://example.com/photo.jpg',
+    };
 
-  it('ALLOW_INSECURE_USER_ID=true ならx-user-idを許可する', async () => {
-    const original = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-    process.env.ALLOW_INSECURE_USER_ID = 'true';
-    try {
+    it('有効なBearerトークンならuidを返し、x-user-idは無視する', async () => {
+      useProductionAuth();
+      const verifyIdToken = vi.fn().mockResolvedValue(decodedToken);
+      mockFirebaseAuth(verifyIdToken);
+      ddbMock.on(UpdateCommand).resolves({});
+
+      await expect(
+        getUserId({ headers: { Authorization: 'Bearer valid-token', 'x-user-id': 'someone-else' } })
+      ).resolves.toBe('uid123');
+      expect(verifyIdToken).toHaveBeenCalledWith('valid-token');
+    });
+
+    it('無効なBearerトークンは401で、x-user-idへフォールバックしない', async () => {
+      useProductionAuth();
+      mockFirebaseAuth(vi.fn().mockRejectedValue(new Error('auth/id-token-expired')));
+
+      await expect(
+        getUserId({ headers: { authorization: 'Bearer invalid-token', 'x-user-id': 'test-user' } })
+      ).rejects.toMatchObject({ statusCode: 401, message: 'Invalid Token', detail: 'Token verification failed' });
+    });
+
+    it('Firebase Adminが未初期化なら、Bearerトークンは401', async () => {
+      useProductionAuth();
+      await expect(
+        getUserId({ headers: { authorization: 'Bearer some-token' } })
+      ).rejects.toMatchObject({ statusCode: 401 });
+    });
+
+    it.each([
+      ['ヘッダー無し', {}, 'Authorization header is missing'],
+      ['x-user-idだけ', { 'x-user-id': 'user-9' }, 'Authorization header is missing'],
+      ['トークンがnullの文字列', { authorization: 'Bearer null' }, 'Token verification failed'],
+    ])('%sは401', async (_label, headers, detail) => {
+      useProductionAuth();
+      await expect(getUserId({ headers })).rejects.toMatchObject({ statusCode: 401, detail });
+    });
+
+    it('x-user-id: test-user は認証なしで通る', async () => {
+      useProductionAuth();
+      await expect(getUserId({ headers: { 'x-user-id': 'test-user' } })).resolves.toBe('test-user');
+    });
+
+    it('ALLOW_INSECURE_USER_ID=true ならx-user-idを許可する', async () => {
+      useProductionAuth();
+      vi.stubEnv('ALLOW_INSECURE_USER_ID', 'true');
       await expect(getUserId({ headers: { 'x-user-id': 'user-9' } })).resolves.toBe('user-9');
-    } finally {
-      process.env.NODE_ENV = original;
-      delete process.env.ALLOW_INSECURE_USER_ID;
-    }
-  });
+    });
 
-  it('不正なBearerトークンは401（内部文言をdetailへ出さない）', async () => {
-    await expect(
-      getUserId({ headers: { authorization: 'Bearer invalid-token' } })
-    ).rejects.toMatchObject({ statusCode: 401 });
+    describe('ハンドラー経由（createItem）', () => {
+      const body = { name: 'Test Item', unit: 'pcs' };
+
+      it('should allow test-user even if NODE_ENV is not test', async () => {
+        useProductionAuth();
+        ddbMock.on(PutCommand).resolves({});
+        const result = await createItem(buildEvent({ body }));
+        expect(result.statusCode).toBe(201);
+        expect(JSON.parse(result.body).userId).toBe('test-user');
+      });
+
+      it.each([
+        ['x-user-idだけ', { 'x-user-id': 'other-user' }],
+        ['ヘッダー無し', {}],
+      ])('%sは401を返し、書き込まない', async (_label, headers) => {
+        useProductionAuth();
+        const result = await createItem({ headers, body: JSON.stringify(body) });
+        expect(result.statusCode).toBe(401);
+        expect(JSON.parse(result.body).detail).toBe('Authorization header is missing');
+        expect(ddbMock.calls()).toHaveLength(0);
+      });
+
+      it('should sync user info when Authorization header is present', async () => {
+        useProductionAuth();
+        mockFirebaseAuth(vi.fn().mockResolvedValue(decodedToken));
+        ddbMock.on(PutCommand).resolves({});
+        ddbMock.on(UpdateCommand).resolves({});
+
+        const result = await createItem({
+          headers: { Authorization: 'Bearer mock-token' },
+          body: JSON.stringify(body),
+        });
+
+        expect(result.statusCode).toBe(201);
+        expect(JSON.parse(result.body).userId).toBe('uid123');
+        // users テーブルへの条件付きUpdateCommandが呼ばれたか確認（issue #740）
+        const [userSyncCall] = ddbMock.commandCalls(UpdateCommand, { TableName: USERS_TABLE });
+        expect(userSyncCall.args[0].input.Key).toEqual({ userId: 'uid123' });
+        expect(userSyncCall.args[0].input.ExpressionAttributeValues).toMatchObject({
+          ':email': 'test@example.com',
+          ':displayName': 'Test User',
+          ':photoURL': 'https://example.com/photo.jpg',
+        });
+      });
+    });
   });
 });
 
 describe('checkFamilyPermission / resolveAuthorizedTargetUserId（issue #737）', () => {
-  beforeEach(() => {
-    ddbMock.reset();
-    process.env.FAMILIES_TABLE_NAME = 'families';
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
-
   it('本人は常に許可（DBを引かない）', async () => {
     await expect(checkFamilyPermission('user-1', 'user-1')).resolves.toBe(true);
     expect(ddbMock.commandCalls(GetCommand)).toHaveLength(0);
