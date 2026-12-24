@@ -38,15 +38,15 @@ function validateMemo(memo) {
 }
 
 // 省略時はundefinedを返し、呼び出し側が現在時刻を使う。
-// 解釈可能な日付はtoISOString()で正規化し、1日以上未来は受け付けない。
+// 解釈可能な日付はtoISOString()で正規化し、1日以上未来（ちょうど1日を含む）は受け付けない。
 function validateDate(date, now = new Date()) {
   if (date === undefined || date === null) return undefined;
   if (typeof date !== "string") {
     throw new HttpError(400, "date must be a date string");
   }
   const parsed = new Date(date);
-  if (Number.isNaN(parsed.getTime()) || parsed.getTime() - now.getTime() > DAY_MS) {
-    throw new HttpError(400, "date must be a valid date not more than 1 day in the future");
+  if (Number.isNaN(parsed.getTime()) || parsed.getTime() - now.getTime() >= DAY_MS) {
+    throw new HttpError(400, "date must be a valid date less than 1 day in the future");
   }
   return parsed.toISOString();
 }
