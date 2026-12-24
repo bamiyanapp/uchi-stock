@@ -80,9 +80,16 @@ describe('family-handler（issue #737）', () => {
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
   });
 
-  it('acceptInvitation: トークン未指定は400', async () => {
-    const result = await acceptInvitation(event('user-2', {}));
+  it.each([
+    ['未指定', {}],
+    ['空文字', { invitationToken: '' }],
+    ['数値', { invitationToken: 123 }],
+    ['オブジェクト', { invitationToken: { token: 'tok' } }],
+    ['101文字', { invitationToken: 'a'.repeat(101) }],
+  ])('acceptInvitation: トークンが%sの場合は400で、DynamoDBを呼ばない (issue #718)', async (_label, body) => {
+    const result = await acceptInvitation(event('user-2', body));
     expect(result.statusCode).toBe(400);
+    expect(ddbMock.calls()).toHaveLength(0);
   });
 
   it('getFamilies: 家族のプロフィールを返す（未登録はUnknown User）', async () => {
