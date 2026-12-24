@@ -23,31 +23,35 @@ const InviteAccept = () => {
   const [error, setError] = useState("");
   const isLoggedIn = Boolean(userId) && userId !== "pending" && userId !== "test-user";
 
-  const fetchInvitation = useCallback(async () => {
+  const fetchInvitation = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setError("");
     try {
-      const info = await apiFetch<InvitationInfo>(`/invitations/${token}`);
+      const info = await apiFetch<InvitationInfo>(`/invitations/${token}`, { signal });
+      if (signal.aborted) return;
       setInvitation(info);
     } catch (err) {
+      if (signal.aborted) return;
       if (err instanceof ApiError && err.status === 404) {
         setError("この招待は無効か、有効期限が切れています");
       } else {
         setError("招待の確認に失敗しました");
       }
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [apiFetch, token]);
 
   useEffect(() => {
-    if (isLoggedIn) {
-      // fetchInvitationは非同期関数で、setState呼び出しはawait後（非同期）に発生する。
-      // react-hooks/set-state-in-effectはこのマウント時fetchパターンを静的解析で
-      // 誤検出する既知の課題があるため抑制する（issue #253参照）
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchInvitation();
-    }
+    if (!isLoggedIn) return;
+
+    const controller = new AbortController();
+    const initialFetch = async () => {
+      await fetchInvitation(controller.signal);
+    };
+
+    initialFetch();
+    return () => controller.abort();
   }, [isLoggedIn, fetchInvitation]);
 
   const acceptInvitation = async () => {
@@ -87,7 +91,8 @@ const InviteAccept = () => {
   const goHome = () => navigate(isLoggedIn ? `/${userId}` : "/?lp=1");
 
   const renderStatus = () => {
-    if (loading) {
+    // 確認中にログアウトすると取得は中断されloadingが残るため、ログイン中に限る
+    if (loading && isLoggedIn) {
       return (
         <div className="py-4">
           <div className="spinner-border text-primary mb-3" role="status">

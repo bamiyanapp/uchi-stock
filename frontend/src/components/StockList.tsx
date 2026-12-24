@@ -40,11 +40,13 @@ function StockList({
 
   const isAuthPending = !isDemo && userId === 'pending';
 
-  const fetchFamilies = useCallback(async () => {
+  const fetchFamilies = useCallback(async (signal: AbortSignal) => {
     try {
-      const data = await apiFetch<FamilyMember[]>("/families", { demo: isDemo });
+      const data = await apiFetch<FamilyMember[]>("/families", { demo: isDemo, signal });
+      if (signal.aborted) return;
       setFamilies(data);
     } catch (err) {
+      if (signal.aborted) return;
       console.error("Failed to fetch families", err);
     }
   }, [apiFetch, isDemo]);
@@ -53,11 +55,15 @@ function StockList({
     // 家族一覧はpropUserIdの有無と無関係に取得する。Homeは常にpropUserIdを
     // 渡すため、旧条件では一度も取得されず切替UIが表示されなかった（issue #719）。
     // デモ・ゲスト・認証確定前は呼ばない。
-    if (!isDemo && userId && userId !== 'pending' && userId !== 'test-user') {
-      // fetchItemsと同じマウント時fetchパターン（setStateはawait後）。issue #253参照
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchFamilies();
-    }
+    if (isDemo || !userId || userId === 'pending' || userId === 'test-user') return;
+
+    const controller = new AbortController();
+    const initialFetch = async () => {
+      await fetchFamilies(controller.signal);
+    };
+
+    initialFetch();
+    return () => controller.abort();
   }, [isDemo, userId, fetchFamilies]);
 
   const formatDate = (date: Date) => {
@@ -74,7 +80,9 @@ function StockList({
     }
   };
 
-  const fetchItems = useCallback(async () => {
+  // signalは表示対象が変わったときの中断用。中断後は、遅れて届いた古い応答で
+  // 新しい一覧・読み込み中表示を上書きしない（issue #739）
+  const fetchItems = useCallback(async (signal?: AbortSignal) => {
     if (isAuthPending) return;
 
     setLoading(true);
@@ -86,24 +94,29 @@ function StockList({
         demo: isDemo,
         targetUserId: selectedUserId,
         query: { date: selectedDate.toISOString() },
+        signal,
       });
+      if (signal?.aborted) return;
       const itemsList = Array.isArray(data) ? data : [];
 
       setItems(itemsList);
     } catch (error) {
+      if (signal?.aborted) return;
       console.error("[StockList] fetchItems error:", error);
       setLoadError(toUserMessage(error));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [apiFetch, isAuthPending, isDemo, selectedDate, selectedUserId]);
 
   useEffect(() => {
-    // fetchItemsは非同期関数で、setItems等の呼び出しはawait後（非同期）に発生する。
-    // react-hooks/set-state-in-effectはこのマウント時fetchパターンを静的解析で
-    // 誤検出する既知の課題があるため抑制する（issue #253参照）
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchItems();
+    const controller = new AbortController();
+    const initialFetch = async () => {
+      await fetchItems(controller.signal);
+    };
+
+    initialFetch();
+    return () => controller.abort();
   }, [fetchItems]);
 
   const deleteItem = async (itemId: string) => {

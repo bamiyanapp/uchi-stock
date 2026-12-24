@@ -83,4 +83,30 @@ describe("FamilyInvite", () => {
     );
     expect(String(deleteCall?.[0])).toContain("/families/family-1");
   });
+
+  it("画面を離れると家族一覧の取得を中断する (issue #739)", async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => new Promise(() => {}));
+    vi.stubGlobal("fetch", fetchMock);
+    const { unmount } = render(
+      <UserContext.Provider
+        value={
+          {
+            userId: "me",
+            user: null,
+            login: vi.fn(),
+            logout: vi.fn(),
+            loading: false,
+            getIdToken: vi.fn().mockResolvedValue("token"),
+          } as unknown as UserContextValue
+        }
+      >
+        <MemoryRouter>
+          <FamilyInvite />
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    unmount();
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  });
 });

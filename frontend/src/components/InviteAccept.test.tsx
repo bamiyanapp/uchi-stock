@@ -19,17 +19,18 @@ const context = (userId: string): UserContextValue => ({
   loading: false,
 });
 
-const renderPage = (userId = "me") =>
-  render(
-    <UserContext.Provider value={context(userId)}>
-      <MemoryRouter initialEntries={["/invite/token-1"]}>
-        <Routes>
-          <Route path="/invite/:token" element={<InviteAccept />} />
-          <Route path="/:userId" element={<div>ホーム画面</div>} />
-        </Routes>
-      </MemoryRouter>
-    </UserContext.Provider>
-  );
+const page = (userId: string) => (
+  <UserContext.Provider value={context(userId)}>
+    <MemoryRouter initialEntries={["/invite/token-1"]}>
+      <Routes>
+        <Route path="/invite/:token" element={<InviteAccept />} />
+        <Route path="/:userId" element={<div>ホーム画面</div>} />
+      </Routes>
+    </MemoryRouter>
+  </UserContext.Provider>
+);
+
+const renderPage = (userId = "me") => render(page(userId));
 
 const okJson = (data: unknown, status = 200) => ({
   ok: status >= 200 && status < 300,
@@ -106,6 +107,24 @@ describe("InviteAccept 受諾前の確認 (issue #727)", () => {
     renderPage();
     expect(await screen.findByText(/自分が発行した招待です/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "承認する" })).not.toBeInTheDocument();
+  });
+
+  it("画面を離れると招待の確認を中断する (issue #739)", async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    const { unmount } = renderPage();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    unmount();
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+  });
+
+  it("確認中にログアウトしたら、読み込み中のままにせずログイン案内を出す (issue #739)", async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    const { rerender } = renderPage();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    rerender(page("test-user"));
+    expect(
+      await screen.findByRole("button", { name: "Googleでログインして確認する" })
+    ).toBeInTheDocument();
   });
 
   it("無効・期限切れの招待はその旨を表示する", async () => {
