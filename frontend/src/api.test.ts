@@ -95,6 +95,13 @@ describe("apiFetch (issue #716)", () => {
     });
   });
 
+  it("signalをfetchへ渡し、画面側から取得を中断できる (issue #739)", async () => {
+    fetchMock.mockResolvedValue(okJson([]));
+    const controller = new AbortController();
+    await apiFetch(loggedInAuth(), "/items", { signal: controller.signal });
+    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+  });
+
   it("204はundefinedを返す", async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 204, json: () => Promise.reject(new Error()) });
     await expect(

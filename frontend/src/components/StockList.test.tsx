@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import StockList from "./StockList";
@@ -156,3 +156,80 @@ describe("StockList エラー表示 (issue #724)", () => {
   });
 });
 
+describe("StockList 取得の中断 (issue #739)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const item = (name: string) => ({
+    itemId: name, name, unit: "個", currentStock: 1, updatedAt: new Date().toISOString(),
+  });
+  const signals = () =>
+    fetchMock.mock.calls.map((c) => (c[1] as RequestInit | undefined)?.signal);
+
+  // 解決を手動で行い、応答の到着順を入れ替える
+  const deferItems = () => {
+    const pending: { resolve: (names: string[]) => void; reject: (e: Error) => void }[] = [];
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes("/families")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      }
+      return new Promise((resolve, reject) => {
+        pending.push({
+          resolve: (names) => resolve({ ok: true, json: () => Promise.resolve(names.map(item)) }),
+          reject,
+        });
+      });
+    });
+    return pending;
+  };
+
+  const renderWithDates = () => {
+    const value = context("me");
+    const ui = (date: string) => (
+      <UserContext.Provider value={value}>
+        <BrowserRouter>
+          <StockList userId="me" selectedDate={new Date(date)} />
+        </BrowserRouter>
+      </UserContext.Provider>
+    );
+    const view = render(ui("2026-12-01"));
+    return { ...view, changeDate: (date: string) => view.rerender(ui(date)) };
+  };
+
+  it("基準日の変更後に古い応答が遅れて届いても、新しい一覧を上書きしない", async () => {
+    const pending = deferItems();
+    const { changeDate } = renderWithDates();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    changeDate("2026-12-02");
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    await act(async () => pending[1].resolve(["新しい品目"]));
+    expect(await screen.findByText("新しい品目")).toBeInTheDocument();
+    await act(async () => pending[0].resolve(["古い品目"]));
+
+    expect(screen.queryByText("古い品目")).not.toBeInTheDocument();
+    expect(screen.getByText("新しい品目")).toBeInTheDocument();
+  });
+
+  it("中断した取得の失敗ではエラーを表示せず、読み込み中のままにする", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const pending = deferItems();
+    const { changeDate } = renderWithDates();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    changeDate("2026-12-02");
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    await act(async () => pending[0].reject(new Error("aborted")));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("画面を離れると品目・家族一覧の取得を中断する", async () => {
+    const pending = deferItems();
+    const { unmount } = renderWithDates();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    unmount();
+    expect(signals().map((s) => s?.aborted)).toEqual([true, true]);
+  });
+});

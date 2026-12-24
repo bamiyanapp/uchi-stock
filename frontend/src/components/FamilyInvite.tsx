@@ -18,22 +18,26 @@ const FamilyInvite = () => {
   const [confirmingRemovalId, setConfirmingRemovalId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
-  const fetchFamilies = useCallback(async () => {
+  const fetchFamilies = useCallback(async (signal?: AbortSignal) => {
     if (!userId || userId === 'pending' || userId === 'test-user') return;
     try {
-      const data = await apiFetch<FamilyMember[]>("/families");
+      const data = await apiFetch<FamilyMember[]>("/families", { signal });
+      if (signal?.aborted) return;
       setFamilies(data);
     } catch (err) {
+      if (signal?.aborted) return;
       console.error("Failed to fetch families", err);
     }
   }, [userId, apiFetch]);
 
   useEffect(() => {
-    // fetchFamiliesは非同期関数で、setFamiliesの呼び出しはawait後（非同期）に発生する。
-    // react-hooks/set-state-in-effectはこのマウント時fetchパターンを静的解析で
-    // 誤検出する既知の課題があるため抑制する（issue #253参照）
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchFamilies();
+    const controller = new AbortController();
+    const initialFetch = async () => {
+      await fetchFamilies(controller.signal);
+    };
+
+    initialFetch();
+    return () => controller.abort();
   }, [fetchFamilies]);
 
   const createInvitation = async () => {

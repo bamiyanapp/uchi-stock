@@ -31,6 +31,7 @@ export interface ApiRequestOptions {
   targetUserId?: string | null; // 指定時は ?userId= を付与
   query?: Record<string, string>;
   demo?: boolean; // trueなら常にtest-userとして呼ぶ
+  signal?: AbortSignal; // 画面側から取得を中断するときに渡す
 }
 
 async function buildHeaders(
@@ -75,6 +76,7 @@ async function requestOnce(
       method: options.method ?? "GET",
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
     });
   } catch (error) {
     throw new ApiError(0, error instanceof Error ? error.message : String(error));
