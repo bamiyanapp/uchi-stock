@@ -35,5 +35,6 @@ commit_msg*.txt
 # Serverless
 .serverless/
 
-# Backup files
-backend/karuta-phrases-backup.json
+# 実行時の生成物
+__pycache__/
+test-results/
