@@ -59,7 +59,23 @@
 
 ### Backend (Node.js + AWS Lambda)
 
-**テストファイル**: `backend/handler.test.js`
+**テストファイル**: 本体と同じ単位で、`backend/`直下に置く。
+
+| ファイル | 対象 |
+| :--- | :--- |
+| `items-handler.test.js` | 品目の作成・取得・更新・削除 |
+| `stock-handler.test.js` | 在庫の追加・消費、履歴の取得 |
+| `stock-estimate.test.js` | 在庫切れ推定日の取得 |
+| `input-validation.test.js` | 品目・在庫の入力検証 |
+| `auth.test.js` | 認証と、家族権限の判定 |
+| `family-authorization.test.js` | `?userId=`で家族の在庫を指定したときの認可（全ハンドラー） |
+| `family-handler.test.js`・`family-invitation.test.js`・`family-history.test.js` | 家族共有、招待、家族が記録した履歴 |
+| `client-error-handler.test.js`・`ops-alert-handler.test.js` | エラー報告、運用通知 |
+| `error-response.test.js` | エラー応答に内部情報が出ないこと |
+| `http-helpers.test.js`・`stock-logic.test.js`・`validators.test.js` | 共通処理、計算、検証の関数 |
+
+共通のモック準備は`backend/test-helpers.js`に置く。
+
 - **フレームワーク**: Vitest
 - **テスト対象**: APIハンドラー関数
 - **テスト観点**:
