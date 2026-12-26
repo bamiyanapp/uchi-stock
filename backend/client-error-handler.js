@@ -1,5 +1,6 @@
 const { buildClientErrorLogPayload } = require("./client-error-reporting"); // symlink
 const { jsonResponse, parseJsonBody, errorResponse, HttpError } = require("./http-helpers");
+const { checkClientErrorRateLimit } = require("./rate-limit");
 
 /**
  * フロントエンドのErrorBoundaryが捕捉した未捕捉例外をCloudWatch Logsへ記録する。
@@ -8,6 +9,10 @@ const { jsonResponse, parseJsonBody, errorResponse, HttpError } = require("./htt
  */
 exports.reportClientError = async (event) => {
   try {
+    // 認証なしで呼べるため、送信元IPごとの日次上限を超えたら429で止める（issue #734）
+    if (!(await checkClientErrorRateLimit(event))) {
+      throw new HttpError(429, "Too many requests");
+    }
     const body = parseJsonBody(event);
     const payload = buildClientErrorLogPayload(body);
     if (!payload) {
