@@ -12,6 +12,7 @@ const HISTORY_TABLE = () => process.env.STOCK_HISTORY_TABLE_NAME;
 const USERS_TABLE = () => process.env.USERS_TABLE_NAME;
 const FAMILIES_TABLE = () => process.env.FAMILIES_TABLE_NAME;
 const INVITATIONS_TABLE = () => process.env.INVITATIONS_TABLE_NAME;
+const RATE_LIMIT_TABLE = () => process.env.RATE_LIMIT_TABLE_NAME;
 
 module.exports = {
   docClient,
@@ -20,4 +21,5 @@ module.exports = {
   USERS_TABLE,
   FAMILIES_TABLE,
   INVITATIONS_TABLE,
+  RATE_LIMIT_TABLE,
 };

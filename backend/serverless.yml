@@ -16,6 +16,7 @@ provider:
     USERS_TABLE_NAME: ${self:custom.usersTableName}
     FAMILIES_TABLE_NAME: ${self:custom.familiesTableName}
     INVITATIONS_TABLE_NAME: ${self:custom.invitationsTableName}
+    RATE_LIMIT_TABLE_NAME: ${self:custom.rateLimitTableName}
     FIREBASE_SERVICE_ACCOUNT: ${env:FIREBASE_SERVICE_ACCOUNT, ''}
     ALLOW_INSECURE_USER_ID: ${env:ALLOW_INSECURE_USER_ID, 'false'}
     # CORS許可オリジン（issue #734）。http-helpers.jsの既定値と揃える
@@ -41,6 +42,7 @@ provider:
             - !GetAtt UsersTable.Arn
             - !GetAtt FamiliesTable.Arn
             - !GetAtt InvitationsTable.Arn
+            - !GetAtt RateLimitTable.Arn
 
 custom:
   appName: uchi-stock-app
@@ -63,6 +65,7 @@ custom:
   usersTableName: ${self:custom.appName}-users-v1
   familiesTableName: ${self:custom.appName}-families-v1
   invitationsTableName: ${self:custom.appName}-invitations-v1
+  rateLimitTableName: ${self:custom.appName}-rate-limit-v1
 
 package:
   # 本番のリクエスト処理に不要なファイル（テスト・seed・移行スクリプト・CSV等）をzipへ入れない
@@ -319,5 +322,24 @@ resources:
             Projection:
               ProjectionType: ALL
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
+    # 認証なし公開エンドポイント（report-client-error）の日次上限カウンタ（issue #734）。
+    # oslsはREST APIステージのスロットリング設定を持たないため、アプリ側で数える。
+    # TTLで古いカウンタを自動削除する（dev-standards/docs/daily-rate-limit-pattern.md）
+    RateLimitTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:custom.rateLimitTableName}
+        AttributeDefinitions:
+          - AttributeName: key
+            AttributeType: S
+        KeySchema:
+          - AttributeName: key
+            KeyType: HASH
+        BillingMode: PAY_PER_REQUEST
+        TimeToLiveSpecification:
+          AttributeName: expiresAt
+          Enabled: true
         PointInTimeRecoverySpecification:
           PointInTimeRecoveryEnabled: true
