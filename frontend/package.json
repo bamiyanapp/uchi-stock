@@ -9,9 +9,7 @@
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "test": "vitest run && npm run lint && npm run build",
-    "test:e2e": "NODE_OPTIONS=--preserve-symlinks playwright test",
-    "predeploy": "npm run build",
-    "deploy": "npx gh-pages -d dist"
+    "test:e2e": "NODE_OPTIONS=--preserve-symlinks playwright test"
   },
   "dependencies": {
     "@fontsource/m-plus-rounded-1c": "^5.3.1",

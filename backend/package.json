@@ -24,11 +24,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.958.0",
-    "@aws-sdk/client-polly": "^3.958.0",
     "@aws-sdk/lib-dynamodb": "^3.958.0",
-    "@aws-sdk/polly-request-presigner": "^3.958.0",
-    "@aws-sdk/s3-request-presigner": "^3.958.0",
-    "csv-parse": "^7.0.0",
     "firebase-admin": "^14.0.0"
   }
 }
