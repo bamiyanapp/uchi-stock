@@ -36,6 +36,7 @@ export default defineConfig({
         'src/vite-env.d.ts',
         'src/components/ErrorBoundary.jsx',
         'src/components/UpdateNotifier.jsx',
+        'src/components/updateVersionCheck.js',
         'src/components/formatBuildTime.js',
       ],
     },
