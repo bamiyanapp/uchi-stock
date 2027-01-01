@@ -134,40 +134,40 @@ describe('stock-logic', () => {
     it('平均消費ケース（変動）：平均1/日', () => {
       const now = referenceDate;
       const history = [
-        { daysAgo: 15, type: "purchase", quantity: 15, memo: "初期購入" },
-        { daysAgo: 14, type: "consumption", quantity: 0.5 },
-        { daysAgo: 13, type: "consumption", quantity: 1.5 },
-        { daysAgo: 12, type: "consumption", quantity: 1 },
-        { daysAgo: 11, type: "consumption", quantity: 0.5 },
-        { daysAgo: 10, type: "consumption", quantity: 1.5 },
-        { daysAgo: 9, type: "consumption", quantity: 1 },
-        { daysAgo: 8, type: "consumption", quantity: 0.5 },
-        { daysAgo: 7, type: "consumption", quantity: 1.5 },
-        { daysAgo: 6, type: "consumption", quantity: 1 },
-        { daysAgo: 5, type: "consumption", quantity: 0.5 },
-        { daysAgo: 4, type: "consumption", quantity: 1.5 },
-        { daysAgo: 3, type: "consumption", quantity: 1 },
-        { daysAgo: 2, type: "consumption", quantity: 0.5 },
-        { daysAgo: 1, type: "consumption", quantity: 1.5 }
+        { daysAgo: 14, type: "purchase", quantity: 15, memo: "初期購入" },
+        { daysAgo: 13, type: "consumption", quantity: 0.5 },
+        { daysAgo: 12, type: "consumption", quantity: 1.5 },
+        { daysAgo: 11, type: "consumption", quantity: 1 },
+        { daysAgo: 10, type: "consumption", quantity: 0.5 },
+        { daysAgo: 9, type: "consumption", quantity: 1.5 },
+        { daysAgo: 8, type: "consumption", quantity: 1 },
+        { daysAgo: 7, type: "consumption", quantity: 0.5 },
+        { daysAgo: 6, type: "consumption", quantity: 1.5 },
+        { daysAgo: 5, type: "consumption", quantity: 1 },
+        { daysAgo: 4, type: "consumption", quantity: 0.5 },
+        { daysAgo: 3, type: "consumption", quantity: 1.5 },
+        { daysAgo: 2, type: "consumption", quantity: 1 },
+        { daysAgo: 1, type: "consumption", quantity: 0.5 },
+        { daysAgo: 0, type: "consumption", quantity: 1.5 }
       ].map(h => ({
         ...h,
         date: new Date(now.getTime() - h.daysAgo * 24 * 60 * 60 * 1000).toISOString()
       }));
 
       const rate = calculateAverageConsumptionRate(history, referenceDate);
-      // 観測開始は15日前の購入。消費合計14を15日で割る（issue #726）。
-      expect(rate).toBeCloseTo(14 / 15);
+      // 観測開始は14日前の購入。消費合計14を14日で割る（issue #726）。
+      expect(rate).toBeCloseTo(1.0);
 
       const item = {
-        currentStock: 1, // 最後の履歴(1日前)時点での在庫
+        currentStock: 1, // 最後の履歴(当日)時点での在庫
         averageConsumptionRate: rate,
         createdAt: history[0].date
       };
       const result = calculateEstimatedDepletion(item, history, referenceDate);
-      // 1日前から基準日までで14/15個消費される予測なので、予測在庫は1/15個。
-      expect(result.predictedStock).toBe(0.07);
+      // 最後の消費記録が当日なので、予測在庫は1個のままで、1日後に在庫切れ。
+      expect(result.predictedStock).toBe(1);
       expect(new Date(result.estimatedDepletionDate).getTime()).toBeCloseTo(
-        referenceDate.getTime() + (1 / 14) * 24 * 60 * 60 * 1000,
+        referenceDate.getTime() + 24 * 60 * 60 * 1000,
         -3
       );
     });

@@ -71,6 +71,21 @@ describe('stock-handler', () => {
         .toBe('attribute_exists(itemId) AND currentStock >= :q');
     });
 
+    it('消費記録が今回の1件だけでも、登録日からの経過日数でペースを保存する（issue #726）', async () => {
+      // 基準時刻（2023-01-01T12:00:00Z）の10日前に登録し、今回はじめて5個消費する
+      ddbMock.on(QueryCommand).resolves({
+        Items: [{ date: '2022-12-22T12:00:00Z', quantity: 0, type: 'creation', userId: TEST_USER }],
+      });
+      ddbMock.on(TransactWriteCommand).resolves({});
+      ddbMock.on(GetCommand).resolves({ Item: { userId: TEST_USER, itemId: 'item-1', currentStock: 5 } });
+
+      const result = await consumeStock(buildEvent({ body: { quantity: 5 } }));
+
+      expect(result.statusCode).toBe(200);
+      const transactItems = transactItemsOf(ddbMock.commandCalls(TransactWriteCommand)[0]);
+      expect(transactItems[1].Update.ExpressionAttributeValues[':rate']).toBeCloseTo(0.5);
+    });
+
     it('should set averageConsumptionRate to 0 when not enough history', async () => {
       // 消費履歴が少ない場合
       ddbMock.on(QueryCommand).resolves({ Items: [] });
