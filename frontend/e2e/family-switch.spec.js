@@ -4,7 +4,7 @@ import { captureScreenshot } from './screenshot.js';
 
 // 家族切替はログイン中のみ表示される。実際のGoogleログインはできないため、
 // Firebase Authが永続化するユーザー情報を事前に置き、認証APIを模擬する（issue #719）。
-// 保存先のキー名に必要なapiKeyは、二重管理を避けるためアプリの設定から読む
+// 保存先のキー名に必要なAPIキーは、二重管理を避けるためアプリの設定から読む
 const FIREBASE_API_KEY = fs
   .readFileSync(new URL('../src/firebaseConfig.ts', import.meta.url), 'utf-8')
   .match(/apiKey: "([^"]+)"/)[1];
@@ -25,8 +25,8 @@ test.describe('Family Switch', () => {
   test.use({ serviceWorkers: 'block' });
 
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(({ apiKey, uid }) => {
-      window.localStorage.setItem(`firebase:authUser:${apiKey}:[DEFAULT]`, JSON.stringify({
+    await page.addInitScript(({ key, uid }) => {
+      window.localStorage.setItem(`firebase:authUser:${key}:[DEFAULT]`, JSON.stringify({
         uid,
         email: 'owner@example.com',
         emailVerified: true,
@@ -37,10 +37,10 @@ test.describe('Family Switch', () => {
           accessToken: 'e2e-access-token',
           expirationTime: Date.now() + 60 * 60 * 1000,
         },
-        apiKey,
+        apiKey: key,
         appName: '[DEFAULT]',
       }));
-    }, { apiKey: FIREBASE_API_KEY, uid: OWNER_ID });
+    }, { key: FIREBASE_API_KEY, uid: OWNER_ID });
 
     await page.route('https://identitytoolkit.googleapis.com/**', async (route) => {
       await route.fulfill({
