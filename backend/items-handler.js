@@ -5,6 +5,7 @@ const { jsonResponse, HttpError, requireItemId, parseJsonBody, errorResponse } =
 const { getUserId, resolveAuthorizedTargetUserId } = require("./auth");
 const { validateName, validateUnit, validateCurrentStock, validateMemo } = require("./validators");
 const { queryAllHistory, buildEstimate, parseReferenceDate } = require("./stock-handler");
+const { batchWriteAll } = require("./dynamo-batch");
 
 /**
  * 新しい品目を登録する。
@@ -278,6 +279,8 @@ exports.deleteItem = async (event) => {
 
 /**
  * 品目の履歴を、ページングしながら25件ずつBatchWriteで削除する。
+ * BatchWriteは一部を未処理(UnprocessedItems)のまま正常応答することがあるため、
+ * 共有のbatchWriteAllで再試行し、消し切れない場合は例外にする。
  */
 const deleteItemHistory = async (itemId) => {
   let exclusiveStartKey;
@@ -289,15 +292,11 @@ const deleteItemHistory = async (itemId) => {
       ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
     }));
     exclusiveStartKey = LastEvaluatedKey;
-    const history = Items || [];
-    for (let i = 0; i < history.length; i += 25) {
-      await docClient.send(new BatchWriteCommand({
-        RequestItems: {
-          [HISTORY_TABLE()]: history.slice(i, i + 25).map((entry) => ({
-            DeleteRequest: { Key: { itemId: entry.itemId, date: entry.date } },
-          })),
-        },
-      }));
-    }
+    await batchWriteAll({
+      ddb: docClient,
+      BatchWriteCommand,
+      tableName: HISTORY_TABLE(),
+      deletes: (Items || []).map((entry) => ({ itemId: entry.itemId, date: entry.date })),
+    });
   } while (exclusiveStartKey);
 };

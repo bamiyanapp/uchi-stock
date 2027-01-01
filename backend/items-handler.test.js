@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { PutCommand, UpdateCommand, GetCommand, QueryCommand, DeleteCommand, BatchWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { createItem, getItems, getItem, updateItem, deleteItem } from './handler';
 import { ddbMock, setupHandlerTest, buildEvent, ITEMS_TABLE, HISTORY_TABLE, TEST_USER } from './test-helpers';
@@ -222,6 +222,58 @@ describe('items-handler', () => {
       expect(batches).toHaveLength(2);
       const sizes = batches.map((c) => Object.values(c.args[0].input.RequestItems)[0].length);
       expect(sizes).toEqual([25, 1]);
+    });
+
+    const historyEntry = (i) => ({ itemId: 'item-1', date: `2023-01-01T00:00:0${i}.000Z` });
+    const deletedKeys = () => ddbMock.commandCalls(BatchWriteCommand)
+      .map((c) => c.args[0].input.RequestItems[HISTORY_TABLE].map((r) => r.DeleteRequest.Key));
+    // 再試行の待ち時間は偽タイマーで進める
+    const deleteItemWithTimers = async () => {
+      const pending = deleteItem(buildEvent());
+      await vi.runAllTimersAsync();
+      return pending;
+    };
+
+    it('履歴のQueryが複数ページでも全件削除する', async () => {
+      ddbMock.on(DeleteCommand).resolves({});
+      ddbMock.on(QueryCommand)
+        .resolvesOnce({ Items: [historyEntry(1)], LastEvaluatedKey: historyEntry(1) })
+        .resolves({ Items: [historyEntry(2)] });
+      ddbMock.on(BatchWriteCommand).resolves({});
+
+      const result = await deleteItem(buildEvent());
+
+      expect(result.statusCode).toBe(204);
+      expect(ddbMock.commandCalls(QueryCommand)[1].args[0].input.ExclusiveStartKey)
+        .toEqual(historyEntry(1));
+      expect(deletedKeys()).toEqual([[historyEntry(1)], [historyEntry(2)]]);
+    });
+
+    it('未処理(UnprocessedItems)の履歴は再試行して削除する', async () => {
+      ddbMock.on(DeleteCommand).resolves({});
+      ddbMock.on(QueryCommand).resolves({ Items: [historyEntry(1), historyEntry(2)] });
+      ddbMock.on(BatchWriteCommand)
+        .resolvesOnce({
+          UnprocessedItems: { [HISTORY_TABLE]: [{ DeleteRequest: { Key: historyEntry(2) } }] },
+        })
+        .resolves({});
+
+      const result = await deleteItemWithTimers();
+
+      expect(result.statusCode).toBe(204);
+      expect(deletedKeys()).toEqual([[historyEntry(1), historyEntry(2)], [historyEntry(2)]]);
+    });
+
+    it('再試行しても履歴が残る場合は、成功(204)を返さない', async () => {
+      ddbMock.on(DeleteCommand).resolves({});
+      ddbMock.on(QueryCommand).resolves({ Items: [historyEntry(1)] });
+      ddbMock.on(BatchWriteCommand).resolves({
+        UnprocessedItems: { [HISTORY_TABLE]: [{ DeleteRequest: { Key: historyEntry(1) } }] },
+      });
+
+      const result = await deleteItemWithTimers();
+
+      expect(result.statusCode).toBe(500);
     });
   });
 });
