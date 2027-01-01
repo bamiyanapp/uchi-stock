@@ -2,7 +2,7 @@ const { PutCommand, GetCommand, UpdateCommand, DeleteCommand, QueryCommand, Batc
 const crypto = require("crypto");
 const { docClient, ITEMS_TABLE, HISTORY_TABLE } = require("./db-client");
 const { jsonResponse, HttpError, requireItemId, parseJsonBody, errorResponse } = require("./http-helpers");
-const { getUserId, resolveAuthorizedTargetUserId } = require("./auth");
+const { getUserId, assertNotDemoUser, resolveAuthorizedTargetUserId } = require("./auth");
 const { validateName, validateUnit, validateCurrentStock, validateMemo } = require("./validators");
 const { queryAllHistory, buildEstimate, parseReferenceDate } = require("./stock-handler");
 
@@ -12,6 +12,7 @@ const { queryAllHistory, buildEstimate, parseReferenceDate } = require("./stock-
 exports.createItem = async (event) => {
   try {
     const userId = await getUserId(event);
+    assertNotDemoUser(userId);
     // 家族の在庫を表示中の追加は、家族権限があれば所有者の在庫として作成する（issue #720）
     const targetUserId = await resolveAuthorizedTargetUserId(
       event, userId, "You do not have permission to add items to this inventory.");
@@ -166,6 +167,7 @@ const recordStockCorrection = async ({
 exports.updateItem = async (event) => {
   try {
     const userId = await getUserId(event);
+    assertNotDemoUser(userId);
     const targetUserId = await resolveAuthorizedTargetUserId(event, userId, "You do not have permission to update this item.");
     const itemId = requireItemId(event);
     const body = parseJsonBody(event);
@@ -246,6 +248,7 @@ exports.updateItem = async (event) => {
 exports.deleteItem = async (event) => {
   try {
     const userId = await getUserId(event);
+    assertNotDemoUser(userId);
     const itemId = requireItemId(event);
 
     // 品目の削除は所有者のみ（issue #720）。家族の在庫を表示中の削除要求は

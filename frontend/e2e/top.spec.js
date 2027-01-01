@@ -65,6 +65,13 @@ test.describe('Top Page and Demo Mode', () => {
     const demoItem = page.getByText('トイレットペーパー').first();
     await demoItem.waitFor({ state: 'visible', timeout: 10000 });
     await expect(demoItem).toBeVisible();
+
+    // デモ画面は閲覧専用で、書き込み操作の代わりにログインを案内する（issue #730）
+    await expect(page.getByText('ログインすると、自分の在庫を登録・更新できます')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ログイン', exact: true }).last()).toBeVisible();
+    await expect(page.getByRole('button', { name: '新しい品目を追加' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'トイレットペーパーを削除' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '在庫を更新する' })).toHaveCount(0);
     await captureScreenshot(page, testInfo, 'top-demo-mode', 'デモモード画面');
 
     // 3. ヘッダーのロゴをクリックしてトップに戻る

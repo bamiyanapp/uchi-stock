@@ -11,6 +11,8 @@ interface StockItemCardProps {
   // 自分以外の家族の在庫を表示中の場合のみ、リンクへ付与するuserId
   // （appendUserIdQueryへそのまま渡す。本人の在庫表示中はnull）
   linkUserId: string | null;
+  // 閲覧専用（デモ画面）なら、在庫の更新への導線を表示しない（issue #730）
+  readOnly?: boolean;
   // 家族の在庫を表示中は渡さない（削除は所有者のみ。issue #720）
   onDelete?: (itemId: string) => void;
 }
@@ -49,7 +51,7 @@ function resolvePastHistoryLabel(item: Item, selectedDate: Date): string | null 
 // StockList.tsxから分離（issue #633）。品目1件分のカード表示を独立した
 // コンポーネントへ抽出することで、元のitems.map内のロジック（complexity超過）
 // とStockList.tsx自体の行数（max-lines超過）の両方を解消した
-export default function StockItemCard({ item, selectedDate, linkUserId, onDelete }: StockItemCardProps) {
+export default function StockItemCard({ item, selectedDate, linkUserId, readOnly = false, onDelete }: StockItemCardProps) {
   const daysRemaining = item.estimate && item.estimate.estimatedDepletionDate
     ? Math.ceil((new Date(item.estimate.estimatedDepletionDate).getTime() - selectedDate.getTime()) / (1000 * 60 * 60 * 24))
     : null;
@@ -125,12 +127,14 @@ export default function StockItemCard({ item, selectedDate, linkUserId, onDelete
           </div>
 
           <div className="d-grid gap-2">
-            <Link
-              to={appendUserIdQuery(`/item/${item.itemId}/update`, linkUserId)}
-              className="btn btn-primary"
-            >
-              在庫を更新する
-            </Link>
+            {!readOnly && (
+              <Link
+                to={appendUserIdQuery(`/item/${item.itemId}/update`, linkUserId)}
+                className="btn btn-primary"
+              >
+                在庫を更新する
+              </Link>
+            )}
             <Link
               to={appendUserIdQuery(`/item/${item.itemId}`, linkUserId)}
               className="btn btn-outline-secondary btn-sm"

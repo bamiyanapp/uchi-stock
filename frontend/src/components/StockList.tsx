@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback, type ChangeEvent, type FormEvent } from "react";
-import { Clock, Plus, X } from "lucide-react";
+import { Clock } from "lucide-react";
 import { useUser } from "../contexts/UserContext";
 import StockItemCard from "./StockItemCard";
 import AddItemForm from "./AddItemForm";
+import AddItemToggle from "./AddItemToggle";
+import DemoLoginPrompt from "./DemoLoginPrompt";
 import FamilySwitcher from "./FamilySwitcher";
 import type { Item, FamilyMember } from "../types";
 import { useApi } from "../api";
@@ -10,14 +12,28 @@ import { toUserMessage } from "../errorMessages";
 
 interface StockListProps {
   userId?: string;
+  // trueなら閲覧専用。品目の追加・削除・在庫更新の操作を表示しない（issue #730）
   isDemo?: boolean;
+  onLogin?: () => void;
   onDateChange?: (date: Date) => void;
   selectedDate: Date;
+}
+
+// デモ画面には追加ボタンが無いため、追加の案内は出さない（issue #730）
+function EmptyItemsMessage({ isDemo }: { isDemo: boolean }) {
+  return (
+    <div className="col-12 text-center py-5">
+      <p className="text-muted">
+        {isDemo ? "まだ品目がありません。" : "まだ品目がありません。「新しい品目を追加」から登録しましょう。"}
+      </p>
+    </div>
+  );
 }
 
 function StockList({
   userId: propUserId,
   isDemo = false,
+  onLogin,
   onDateChange,
   selectedDate
 }: StockListProps) {
@@ -195,22 +211,10 @@ function StockList({
             />
           </div>
           <div className="col-md-6 d-flex align-items-end">
-            {!isAdding ? (
-              <button 
-                onClick={() => setIsAdding(true)}
-                className="btn btn-success d-flex align-items-center gap-2"
-              >
-                <Plus size={20} />
-                新しい品目を追加
-              </button>
+            {isDemo ? (
+              <DemoLoginPrompt onLogin={onLogin} />
             ) : (
-              <button 
-                onClick={() => setIsAdding(false)}
-                className="btn btn-outline-secondary d-flex align-items-center gap-2"
-              >
-                <X size={20} />
-                キャンセル
-              </button>
+              <AddItemToggle isAdding={isAdding} onChange={setIsAdding} />
             )}
           </div>
         </div>
@@ -260,14 +264,11 @@ function StockList({
                   item={item}
                   selectedDate={selectedDate}
                   linkUserId={selectedUserId !== userId ? selectedUserId : null}
-                  onDelete={selectedUserId === userId || isDemo ? deleteItem : undefined}
+                  readOnly={isDemo}
+                  onDelete={!isDemo && selectedUserId === userId ? deleteItem : undefined}
                 />
               ))}
-              {items.length === 0 && (
-                <div className="col-12 text-center py-5">
-                  <p className="text-muted">まだ品目がありません。「新しい品目を追加」から登録しましょう。</p>
-                </div>
-              )}
+              {items.length === 0 && <EmptyItemsMessage isDemo={isDemo} />}
             </div>
           )}
         </section>

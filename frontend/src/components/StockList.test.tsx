@@ -103,6 +103,47 @@ describe("StockList 家族切替 (issue #719)", () => {
   });
 });
 
+describe("StockList デモ画面は閲覧専用 (issue #730)", () => {
+  const onLogin = vi.fn();
+  const renderDemoList = () =>
+    render(
+      <UserContext.Provider value={context("test-user")}>
+        <BrowserRouter>
+          <StockList isDemo={true} onLogin={onLogin} selectedDate={new Date()} />
+        </BrowserRouter>
+      </UserContext.Provider>
+    );
+  const respondItems = (items: unknown[]) =>
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(items) }));
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("品目の追加・削除・在庫更新の操作を表示せず、詳細への導線は残す", async () => {
+    respondItems([{
+      itemId: "item-1", name: "洗剤", unit: "本",
+      currentStock: 2, updatedAt: new Date().toISOString(),
+    }]);
+    renderDemoList();
+
+    expect(await screen.findByRole("link", { name: "詳細・履歴" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新しい品目を追加" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "洗剤を削除" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "在庫を更新する" })).not.toBeInTheDocument();
+  });
+
+  it("ログインの案内を表示し、ボタンでログインを始める", async () => {
+    respondItems([]);
+    renderDemoList();
+
+    expect(screen.getByText("ログインすると、自分の在庫を登録・更新できます")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    expect(onLogin).toHaveBeenCalledTimes(1);
+    // 空の一覧でも、表示していない追加ボタンへ誘導しない
+    expect(await screen.findByText("まだ品目がありません。")).toBeInTheDocument();
+  });
+});
+
 describe("StockList エラー表示 (issue #724)", () => {
   beforeEach(() => vi.clearAllMocks());
 

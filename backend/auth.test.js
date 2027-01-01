@@ -1,7 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
-import { PutCommand, UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { PutCommand, UpdateCommand, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { syncUserInfo, getUserId, checkFamilyPermission, resolveAuthorizedTargetUserId } from './auth';
-import { createItem } from './handler';
+import {
+  createItem,
+  updateItem,
+  deleteItem,
+  addStock,
+  consumeStock,
+  getItems,
+  getItem,
+  getConsumptionHistory,
+  getEstimatedDepletionDate,
+} from './handler';
 import { ddbMock, setupHandlerTest, buildEvent, useProductionAuth, mockFirebaseAuth, USERS_TABLE } from './test-helpers';
 
 setupHandlerTest();
@@ -120,14 +130,6 @@ describe('getUserId（issue #737）', () => {
     describe('ハンドラー経由（createItem）', () => {
       const body = { name: 'Test Item', unit: 'pcs' };
 
-      it('should allow test-user even if NODE_ENV is not test', async () => {
-        useProductionAuth();
-        ddbMock.on(PutCommand).resolves({});
-        const result = await createItem(buildEvent({ body }));
-        expect(result.statusCode).toBe(201);
-        expect(JSON.parse(result.body).userId).toBe('test-user');
-      });
-
       it.each([
         ['x-user-idだけ', { 'x-user-id': 'other-user' }],
         ['ヘッダー無し', {}],
@@ -162,6 +164,57 @@ describe('getUserId（issue #737）', () => {
         });
       });
     });
+  });
+});
+
+// デモ画面の共有データは閲覧専用にする（issue #730）
+describe('test-userは閲覧専用（issue #730）', () => {
+  const writeRequests = [
+    ['createItem', createItem, { name: 'Test Item', unit: 'pcs' }],
+    ['updateItem', updateItem, { name: 'Renamed' }],
+    ['deleteItem', deleteItem, undefined],
+    ['addStock', addStock, { quantity: 1 }],
+    ['consumeStock', consumeStock, { quantity: 1 }],
+  ];
+
+  it.each(writeRequests)('本番の認証条件では%sは403で、DynamoDBを呼ばない', async (_name, handler, body) => {
+    useProductionAuth();
+
+    const result = await handler(buildEvent({ body }));
+
+    expect(result.statusCode).toBe(403);
+    expect(JSON.parse(result.body).message).toBe('Demo mode is read-only');
+    expect(ddbMock.calls()).toHaveLength(0);
+  });
+
+  it.each([
+    ['getItems', getItems],
+    ['getItem', getItem],
+    ['getConsumptionHistory', getConsumptionHistory],
+    ['getEstimatedDepletionDate', getEstimatedDepletionDate],
+  ])('本番の認証条件でも%sは200', async (_name, handler) => {
+    useProductionAuth();
+    ddbMock.on(QueryCommand).resolves({ Items: [] });
+    ddbMock.on(GetCommand).resolves({ Item: { userId: 'test-user', itemId: 'item-1', currentStock: 1 } });
+
+    const result = await handler(buildEvent());
+
+    expect(result.statusCode).toBe(200);
+  });
+
+  it.each([
+    ['NODE_ENV=test', () => {}],
+    ['ALLOW_INSECURE_USER_ID=true', () => {
+      useProductionAuth();
+      vi.stubEnv('ALLOW_INSECURE_USER_ID', 'true');
+    }],
+  ])('%sでは書き込みを拒否しない（単体テスト・ローカル開発用）', async (_label, setupEnv) => {
+    setupEnv();
+    ddbMock.on(PutCommand).resolves({});
+
+    const result = await createItem(buildEvent({ body: { name: 'Test Item', unit: 'pcs' } }));
+
+    expect(result.statusCode).toBe(201);
   });
 });
 
