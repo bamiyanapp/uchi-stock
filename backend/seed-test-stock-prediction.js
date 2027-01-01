@@ -9,16 +9,18 @@ const HISTORY_TABLE = "uchi-stock-app-stock-history-v4";
 const DEFAULT_USER_ID = "test-user";
 
 // テストケース定義（docs/test-strategy-stock-prediction.md に基づく）
+// 消費ペースは「最も古い履歴から基準日まで」で割る（issue #726）。
+// 「1/日」のケースは、最後の消費記録を当日にして想定どおりのペースにする。
 const testCases = [
   {
     name: "単純消費ケース：在庫10、消費1/日、補充なし",
     unit: "個",
     expectedDays: 10, // 10日後
     history: [
-      // T0 - 10日: 購入 +10
-      { daysAgo: 10, type: "purchase", quantity: 10, memo: "初期購入" },
-      // T0 - 9 から T0 - 1: 毎日消費1
-      ...Array.from({ length: 9 }, (_, i) => ({ daysAgo: 9 - i, type: "consumption", quantity: 1, memo: "消費" }))
+      // T0 - 9日: 購入 +10
+      { daysAgo: 9, type: "purchase", quantity: 10, memo: "初期購入" },
+      // T0 - 8 から T0: 毎日消費1
+      ...Array.from({ length: 9 }, (_, i) => ({ daysAgo: 8 - i, type: "consumption", quantity: 1, memo: "消費" }))
     ]
   },
   {
@@ -26,9 +28,9 @@ const testCases = [
     unit: "個",
     expectedDays: 3,
     history: [
-      { daysAgo: 3, type: "purchase", quantity: 3, memo: "初期購入" },
-      { daysAgo: 2, type: "consumption", quantity: 1, memo: "消費" },
-      { daysAgo: 1, type: "consumption", quantity: 1, memo: "消費" }
+      { daysAgo: 2, type: "purchase", quantity: 3, memo: "初期購入" },
+      { daysAgo: 1, type: "consumption", quantity: 1, memo: "消費" },
+      { daysAgo: 0, type: "consumption", quantity: 1, memo: "消費" }
     ]
   },
   {
@@ -36,22 +38,22 @@ const testCases = [
     unit: "個",
     expectedDays: 10, // ±1日許容
     history: [
-      { daysAgo: 15, type: "purchase", quantity: 15, memo: "初期購入" },
+      { daysAgo: 14, type: "purchase", quantity: 15, memo: "初期購入" },
       // 変動消費: 0.5, 1.5, 1, 0.5, 1.5, ... (平均1)
-      { daysAgo: 14, type: "consumption", quantity: 0.5, memo: "消費" },
-      { daysAgo: 13, type: "consumption", quantity: 1.5, memo: "消費" },
-      { daysAgo: 12, type: "consumption", quantity: 1, memo: "消費" },
-      { daysAgo: 11, type: "consumption", quantity: 0.5, memo: "消費" },
-      { daysAgo: 10, type: "consumption", quantity: 1.5, memo: "消費" },
-      { daysAgo: 9, type: "consumption", quantity: 1, memo: "消費" },
-      { daysAgo: 8, type: "consumption", quantity: 0.5, memo: "消費" },
-      { daysAgo: 7, type: "consumption", quantity: 1.5, memo: "消費" },
-      { daysAgo: 6, type: "consumption", quantity: 1, memo: "消費" },
-      { daysAgo: 5, type: "consumption", quantity: 0.5, memo: "消費" },
-      { daysAgo: 4, type: "consumption", quantity: 1.5, memo: "消費" },
-      { daysAgo: 3, type: "consumption", quantity: 1, memo: "消費" },
-      { daysAgo: 2, type: "consumption", quantity: 0.5, memo: "消費" },
-      { daysAgo: 1, type: "consumption", quantity: 1.5, memo: "消費" }
+      { daysAgo: 13, type: "consumption", quantity: 0.5, memo: "消費" },
+      { daysAgo: 12, type: "consumption", quantity: 1.5, memo: "消費" },
+      { daysAgo: 11, type: "consumption", quantity: 1, memo: "消費" },
+      { daysAgo: 10, type: "consumption", quantity: 0.5, memo: "消費" },
+      { daysAgo: 9, type: "consumption", quantity: 1.5, memo: "消費" },
+      { daysAgo: 8, type: "consumption", quantity: 1, memo: "消費" },
+      { daysAgo: 7, type: "consumption", quantity: 0.5, memo: "消費" },
+      { daysAgo: 6, type: "consumption", quantity: 1.5, memo: "消費" },
+      { daysAgo: 5, type: "consumption", quantity: 1, memo: "消費" },
+      { daysAgo: 4, type: "consumption", quantity: 0.5, memo: "消費" },
+      { daysAgo: 3, type: "consumption", quantity: 1.5, memo: "消費" },
+      { daysAgo: 2, type: "consumption", quantity: 1, memo: "消費" },
+      { daysAgo: 1, type: "consumption", quantity: 0.5, memo: "消費" },
+      { daysAgo: 0, type: "consumption", quantity: 1.5, memo: "消費" }
     ]
   },
   {
