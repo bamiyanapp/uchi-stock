@@ -2,9 +2,8 @@ const { UpdateCommand } = require("@aws-sdk/lib-dynamodb");
 const { docClient, RATE_LIMIT_TABLE } = require("./db-client");
 
 // 認証なし公開エンドポイントの日次上限（issue #734）。
-// osls（Serverless Framework互換）はREST APIステージのスロットリング設定を
-// 持たない（生成テンプレートにAWS::ApiGateway::Stageが無く、resources.extensions
-// でも上書きできないことを2026-12-27にpackage生成で確認）。そのため
+// API Gatewayのステージ単位スロットリング（serverless.ymlのApiStageThrottle）は
+// 秒単位の制限で、低い頻度で呼び続ける場合の総量は抑えない。そのため
 // dev-standards/docs/daily-rate-limit-pattern.mdの方式（DynamoDBのUpdateItem
 // ADD + ConditionExpressionで単一リクエスト判定）を、symlinkの新規作成を
 // 避けるため本リポジトリ内に実装する。
