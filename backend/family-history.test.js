@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { DynamoDBDocumentClient, PutCommand, UpdateCommand, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { addStock, consumeStock, getConsumptionHistory } from './stock-handler';
@@ -78,5 +78,63 @@ describe('家族が記録した履歴の所有者・操作者 (issue #717)', () 
     expect(JSON.parse(res.body)[0]).toMatchObject({ userId: OWNER, actorUserId: ACTOR });
     const q = ddbMock.commandCalls(QueryCommand)[0].args[0].input;
     expect(q.ExpressionAttributeValues[':userId']).toBe(OWNER);
+  });
+
+  // 書き込んだ履歴を保持し、読み取り側の絞り込み（itemId・userId）を再現して、
+  // 記録から参照までを通して確認する。
+  describe('記録した履歴の参照', () => {
+    let stored;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2027-01-11T00:00:00.000Z'));
+      stored = [];
+      ddbMock.on(TransactWriteCommand).callsFake((input) => {
+        stored.push(input.TransactItems[0].Put.Item);
+        return {};
+      });
+      ddbMock.on(QueryCommand, { TableName: 'history' }).callsFake((input) => {
+        const values = input.ExpressionAttributeValues;
+        return {
+          Items: stored.filter(
+            (h) => h.itemId === values[':itemId'] && h.userId === values[':userId']),
+        };
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const ownerEvent = () => ({
+      headers: { 'x-user-id': OWNER },
+      pathParameters: { itemId: ITEM },
+    });
+
+    it.each([
+      ['addStock', addStock, 'purchase'],
+      ['consumeStock', consumeStock, 'consumption'],
+    ])('%s の記録は、所有者・家族どちらの履歴取得にも含まれる', async (_name, handler, type) => {
+      await handler(event({ quantity: 1 }));
+
+      for (const caller of [ownerEvent(), event()]) {
+        const res = await getConsumptionHistory(caller);
+        expect(res.statusCode).toBe(200);
+        expect(JSON.parse(res.body)).toEqual([
+          expect.objectContaining({ userId: OWNER, actorUserId: ACTOR, type }),
+        ]);
+      }
+    });
+
+    it('consumeStock の消費ペース再計算に、家族が記録した履歴が含まれる', async () => {
+      await addStock(event({ quantity: 10, date: '2027-01-01T00:00:00.000Z' }));
+      await consumeStock(event({ quantity: 5, date: '2027-01-06T00:00:00.000Z' }));
+      await consumeStock(event({ quantity: 1 }));
+
+      // 観測開始（1/1の購入）から10日間で 5 + 1 個を消費
+      const lastUpdate = ddbMock.commandCalls(TransactWriteCommand).at(-1)
+        .args[0].input.TransactItems[1].Update;
+      expect(lastUpdate.ExpressionAttributeValues[':rate']).toBeCloseTo(0.6);
+    });
   });
 });
