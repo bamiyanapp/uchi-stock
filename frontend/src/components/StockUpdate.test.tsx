@@ -41,6 +41,7 @@ describe('StockUpdate', () => {
         <MemoryRouter initialEntries={[`/stock-update/${itemId}`]}>
           <Routes>
             <Route path="/stock-update/:itemId" element={<StockUpdate />} />
+            <Route path="/item/:itemId" element={<div>品目詳細の画面</div>} />
           </Routes>
         </MemoryRouter>
       </UserContext.Provider>
@@ -209,6 +210,22 @@ describe('StockUpdate', () => {
     expect(screen.getByText('1 pcs')).toBeInTheDocument();
     // 入力は残し、内容を見直して保存し直せるようにする
     expect(screen.getByLabelText(/消費した量/)).toHaveValue(2);
+  });
+
+  it('在庫数の直接修正はPUTで保存し、詳細画面へ戻る (issue #729)', async () => {
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => mockItem } as Response);
+    renderComponent();
+
+    fireEvent.change(await screen.findByLabelText(/実際の在庫数/), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('メモ（任意）'), { target: { value: '棚卸し' } });
+    fireEvent.click(screen.getByRole('button', { name: '直接修正を保存する' }));
+
+    expect(await screen.findByText('品目詳細の画面')).toBeInTheDocument();
+    const putCall = vi.mocked(fetch).mock.calls.find(([, options]) => options?.method === 'PUT');
+    expect(String(putCall?.[0])).toContain('/items/item-1');
+    expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ currentStock: 3, memo: '棚卸し' });
+    // 直接修正は消費・購入の記録にしない
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => /\/(consume|stock)$/.test(String(url)))).toBe(false);
   });
 
   it('メモ欄と増減ボタンを、ラベル・名前で特定して操作できる (issue #741)', async () => {
