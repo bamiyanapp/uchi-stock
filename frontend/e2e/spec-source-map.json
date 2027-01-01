@@ -26,6 +26,11 @@
   "stock-update.spec.js": {
     "should allow entering consumption and purchase": [
       "frontend/src/components/StockUpdate.jsx"
+    ],
+    "should allow correcting stock directly": [
+      "frontend/src/components/StockUpdate.tsx",
+      "frontend/src/components/DirectStockCorrection.tsx",
+      "frontend/src/components/ItemDetail.tsx"
     ]
   }
 }
