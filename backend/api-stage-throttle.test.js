@@ -13,8 +13,13 @@ let resources;
 
 beforeAll(() => {
   outDir = mkdtempSync(path.join(tmpdir(), 'uchi-stock-package-'));
+  // CIは `npx -c "vitest ..."` でテストを起動するため、子プロセスへ npm_config_call が渡る。
+  // これが残ると、ここで起動する npx が「-c と位置引数の併用」と解釈してEUSAGEで失敗する
+  const env = { ...process.env };
+  delete env.npm_config_call;
   execFileSync('npx', ['serverless', 'package', '--stage', 'throttle-test', '--package', outDir], {
     cwd: __dirname,
+    env,
     stdio: 'pipe',
   });
   const template = JSON.parse(
