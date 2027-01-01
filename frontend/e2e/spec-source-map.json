@@ -18,6 +18,12 @@
       "frontend/src/components/DemoHome.jsx"
     ]
   },
+  "family-switch.spec.js": {
+    "should switch between own stock and family stock": [
+      "frontend/src/components/StockList.tsx",
+      "frontend/src/components/FamilySwitcher.tsx"
+    ]
+  },
   "item-detail.spec.js": {
     "should display item details and history": [
       "frontend/src/components/ItemDetail.jsx"
