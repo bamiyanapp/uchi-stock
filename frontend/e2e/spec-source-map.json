@@ -32,5 +32,10 @@
       "frontend/src/components/DirectStockCorrection.tsx",
       "frontend/src/components/ItemDetail.tsx"
     ]
+  },
+  "family-invite.spec.js": {
+    "should accept an invitation only after confirming the inviter": [
+      "frontend/src/components/InviteAccept.tsx"
+    ]
   }
 }
