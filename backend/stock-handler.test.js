@@ -19,6 +19,7 @@ describe('stock-handler', () => {
       expect(JSON.parse(result.body).updatedAt).toBe('2023-01-01T12:00:00.000Z');
 
       // 履歴追加と在庫更新は1トランザクション（issue #721）
+      expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(1);
       const transactItems = transactItemsOf(ddbMock.commandCalls(TransactWriteCommand)[0]);
       expect(transactItems).toHaveLength(2);
       expect(transactItems[0].Put.Item.userId).toBe(TEST_USER);
@@ -60,8 +61,11 @@ describe('stock-handler', () => {
       expect(body.averageConsumptionRate).toBeDefined();
       expect(body.updatedAt).toBe('2023-01-01T12:00:00.000Z');
 
+      expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(1);
       const transactItems = transactItemsOf(ddbMock.commandCalls(TransactWriteCommand)[0]);
+      expect(transactItems).toHaveLength(2);
       expect(transactItems[0].Put.Item.userId).toBe(TEST_USER);
+      expect(transactItems[0].Put.ConditionExpression).toBe('attribute_not_exists(itemId)');
       expect(transactItems[1].Update.ExpressionAttributeValues[':rate']).toBeDefined();
       expect(transactItems[1].Update.ConditionExpression)
         .toBe('attribute_exists(itemId) AND currentStock >= :q');

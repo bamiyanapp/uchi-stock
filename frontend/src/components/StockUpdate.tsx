@@ -76,6 +76,24 @@ const StockUpdate = () => {
     return null;
   };
 
+  const handleSubmitError = async (error: unknown, consumptionRegistered: boolean) => {
+    // 409は画面の在庫数が古いことが原因のため、案内して最新値を読み直す（issue #721）
+    const isConflict = error instanceof ApiError && error.status === 409;
+    const message = isConflict
+      ? "他の人が在庫を更新した可能性があります。最新の在庫数を確認して、もう一度保存してください。"
+      : toUserMessage(error);
+    if (isConflict) await fetchData();
+
+    if (!consumptionRegistered) {
+      setSubmitError(message);
+      return;
+    }
+    // 消費だけ登録済みの状態で再送信すると二重登録になるため、
+    // 消費の入力を戻して購入のみ再送できるようにする（issue #721）
+    setConsumption(0);
+    setSubmitError(`消費は登録済みです。購入のみ再度保存してください。（${message}）`);
+  };
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -105,16 +123,7 @@ const StockUpdate = () => {
       navigate(appendUserIdQuery(`/item/${itemId}`, targetUserId));
     } catch (error) {
       console.error("Error updating stock:", error);
-      if (consumptionRegistered) {
-        // 消費だけ登録済みの状態で再送信すると二重登録になるため、
-        // 消費の入力を戻して購入のみ再送できるようにする（issue #721）
-        setConsumption(0);
-        setSubmitError(
-          `消費は登録済みです。購入のみ再度保存してください。（${toUserMessage(error)}）`
-        );
-      } else {
-        setSubmitError(toUserMessage(error));
-      }
+      await handleSubmitError(error, consumptionRegistered);
     } finally {
       setSubmitting(false);
     }

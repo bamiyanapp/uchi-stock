@@ -186,6 +186,31 @@ describe('StockUpdate', () => {
     expect((screen.getByLabelText(/新しく購入した量/) as HTMLInputElement).value).toBe('3');
   });
 
+  it('在庫不足(409)は他の人の更新を案内し、最新の在庫数を再取得する (issue #721)', async () => {
+    let currentStock = 10;
+    vi.mocked(fetch).mockImplementation((url) => {
+      if (String(url).includes('/consume')) {
+        // 家族が先に消費して、在庫が減っている状況
+        currentStock = 1;
+        return Promise.resolve({
+          ok: false, status: 409, json: async () => ({ message: 'Insufficient stock' }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ ...mockItem, currentStock }) } as Response);
+    });
+    renderComponent();
+    await waitFor(() => expect(screen.getByText('10 pcs')).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/消費した量/), { target: { value: '2' } });
+    fireEvent.click(screen.getByText('更新を保存する'));
+
+    // エラー表示は再取得の完了後に出る
+    expect(await screen.findByRole('alert')).toHaveTextContent('他の人が在庫を更新した可能性があります。');
+    expect(screen.getByText('1 pcs')).toBeInTheDocument();
+    // 入力は残し、内容を見直して保存し直せるようにする
+    expect(screen.getByLabelText(/消費した量/)).toHaveValue(2);
+  });
+
   it('メモ欄と増減ボタンを、ラベル・名前で特定して操作できる (issue #741)', async () => {
     vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => mockItem } as Response);
     renderComponent();
