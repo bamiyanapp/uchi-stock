@@ -4,7 +4,8 @@ import { useUser } from "../contexts/UserContext";
 import { ArrowLeft, Copy, Check, RefreshCw } from "lucide-react";
 import type { FamilyMember } from "../types";
 import Header from "./Header";
-import { useApi, ApiError } from "../api";
+import { useApi } from "../api";
+import { toUserMessage } from "../errorMessages";
 
 const FamilyInvite = () => {
   const { userId, login, loading: authLoading } = useUser();
@@ -50,11 +51,8 @@ const FamilyInvite = () => {
       });
       setInvitationToken(data.invitationToken);
     } catch (err) {
-      const message =
-        err instanceof ApiError && err.message !== `HTTP ${err.status}`
-          ? err.message
-          : "招待URLの発行に失敗しました";
-      setError(message);
+      console.error("Failed to create invitation", err);
+      setError(toUserMessage(err));
     } finally {
       setLoading(false);
     }
@@ -161,7 +159,7 @@ const FamilyInvite = () => {
               </button>
             </div>
           )}
-          {error && <div className="alert alert-danger mt-3 mb-0">{error}</div>}
+          {error && <div className="alert alert-danger mt-3 mb-0" role="alert">{error}</div>}
         </div>
       </div>
 

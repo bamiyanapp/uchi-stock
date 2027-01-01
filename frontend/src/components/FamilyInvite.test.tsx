@@ -159,4 +159,48 @@ describe("FamilyInvite", () => {
     expect(writeText).toHaveBeenCalledWith((urlInput as HTMLInputElement).value);
     vi.unstubAllGlobals();
   });
+
+  // issue #724: サーバーの内部メッセージやfetchの英語例外文を画面へ出さない
+  it.each([
+    [
+      "サーバーエラー",
+      () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ message: "Internal Server Error" }) } as Response),
+      "サーバーでエラーが発生しました。時間をおいてもう一度お試しください。",
+    ],
+    [
+      "通信失敗",
+      () => Promise.reject(new TypeError("Failed to fetch")),
+      "通信に失敗しました。電波状況を確認して、もう一度お試しください。",
+    ],
+  ])("招待URLの発行失敗（%s）は状態に応じた案内を表示する", async (_label, respond, expected) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = vi.fn<typeof fetch>((url) =>
+      String(url).includes("/invitations")
+        ? respond()
+        : Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response)
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <UserContext.Provider
+        value={
+          {
+            userId: "me",
+            user: null,
+            login: vi.fn(),
+            logout: vi.fn(),
+            loading: false,
+            getIdToken: vi.fn().mockResolvedValue("token"),
+          } as unknown as UserContextValue
+        }
+      >
+        <MemoryRouter>
+          <FamilyInvite />
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "招待URLを発行する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    expect(screen.queryByText(/Internal Server Error|Failed to fetch/)).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
 });

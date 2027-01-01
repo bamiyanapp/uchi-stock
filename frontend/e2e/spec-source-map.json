@@ -16,6 +16,10 @@
     ],
     "should add a new item": [
       "frontend/src/components/DemoHome.jsx"
+    ],
+    "should show a load error and recover by reloading": [
+      "frontend/src/components/StockList.tsx",
+      "frontend/src/errorMessages.ts"
     ]
   },
   "family-switch.spec.js": {
