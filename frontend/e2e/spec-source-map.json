@@ -6,9 +6,8 @@
     ],
     "should display demo mode data and can navigate back": [
       "frontend/src/components/Top.jsx",
-      "frontend/src/components/DemoHome.tsx",
-      "frontend/src/components/DemoLoginPrompt.tsx",
-      "frontend/src/components/Header.tsx"
+      "frontend/src/components/DemoHome.jsx",
+      "frontend/src/components/Header.jsx"
     ]
   },
   "home.spec.js": {
@@ -21,6 +20,16 @@
       "frontend/src/components/Home.tsx",
       "frontend/src/components/StockList.tsx",
       "frontend/src/components/AddItemToggle.tsx"
+    ],
+    "should show a load error and recover by reloading": [
+      "frontend/src/components/StockList.tsx",
+      "frontend/src/errorMessages.ts"
+    ]
+  },
+  "family-switch.spec.js": {
+    "should switch between own stock and family stock": [
+      "frontend/src/components/StockList.tsx",
+      "frontend/src/components/FamilySwitcher.tsx"
     ]
   },
   "item-detail.spec.js": {
@@ -31,6 +40,16 @@
   "stock-update.spec.js": {
     "should allow entering consumption and purchase": [
       "frontend/src/components/StockUpdate.jsx"
+    ],
+    "should allow correcting stock directly": [
+      "frontend/src/components/StockUpdate.tsx",
+      "frontend/src/components/DirectStockCorrection.tsx",
+      "frontend/src/components/ItemDetail.tsx"
+    ]
+  },
+  "family-invite.spec.js": {
+    "should accept an invitation only after confirming the inviter": [
+      "frontend/src/components/InviteAccept.tsx"
     ]
   }
 }

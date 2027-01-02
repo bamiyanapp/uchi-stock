@@ -60,6 +60,10 @@ custom:
       - X-Amz-Security-Token
       - X-Amz-User-Agent
       - x-user-id
+  # API Gatewayのステージ単位の既定スロットリング（issue #734）。1秒あたりの件数と瞬間的な上限
+  apiThrottle:
+    rateLimit: 10
+    burstLimit: 20
   tableName: ${self:custom.appName}-items-v2
   stockHistoryTableName: ${self:custom.appName}-stock-history-v4
   usersTableName: ${self:custom.appName}-users-v1
@@ -248,18 +252,9 @@ resources:
         AttributeDefinitions:
           - AttributeName: userId
             AttributeType: S
-          - AttributeName: email
-            AttributeType: S
         KeySchema:
           - AttributeName: userId
             KeyType: HASH
-        GlobalSecondaryIndexes:
-          - IndexName: EmailIndex
-            KeySchema:
-              - AttributeName: email
-                KeyType: HASH
-            Projection:
-              ProjectionType: ALL
         BillingMode: PAY_PER_REQUEST
         PointInTimeRecoverySpecification:
           PointInTimeRecoveryEnabled: true
@@ -301,8 +296,6 @@ resources:
       Properties:
         TableName: ${self:custom.stockHistoryTableName}
         AttributeDefinitions:
-          - AttributeName: userId
-            AttributeType: S
           - AttributeName: itemId
             AttributeType: S
           - AttributeName: date
@@ -312,20 +305,82 @@ resources:
             KeyType: HASH
           - AttributeName: date
             KeyType: RANGE
-        GlobalSecondaryIndexes:
-          - IndexName: UserIdIndex
-            KeySchema:
-              - AttributeName: userId
-                KeyType: HASH
-              - AttributeName: date
-                KeyType: RANGE
-            Projection:
-              ProjectionType: ALL
         BillingMode: PAY_PER_REQUEST
         PointInTimeRecoverySpecification:
           PointInTimeRecoveryEnabled: true
+    # ステージの既定スロットリングを反映するカスタムリソース（issue #734）。
+    # oslsには設定項目が無い。ステージはDeploymentが暗黙に作るため、AWS::ApiGateway::Stageを
+    # 足すと既存ステージと衝突する。そこでステージ更新APIを呼んで反映する。
+    # 値を変えたときだけ再実行される。この定義を削除しても、反映済みの値はステージに残る
+    ApiStageThrottleRole:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: lambda.amazonaws.com
+              Action: sts:AssumeRole
+        Policies:
+          - PolicyName: api-stage-throttle
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - logs:CreateLogGroup
+                    - logs:CreateLogStream
+                    - logs:PutLogEvents
+                  Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-*
+                - Effect: Allow
+                  Action: apigateway:PATCH
+                  Resource: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/restapis/${ApiGatewayRestApi}/stages/${sls:stage}
+    ApiStageThrottleFunction:
+      Type: AWS::Lambda::Function
+      Properties:
+        Runtime: ${self:provider.runtime}
+        Handler: index.handler
+        Timeout: 30
+        Role: !GetAtt ApiStageThrottleRole.Arn
+        Code:
+          # cfn-responseはZipFileで書いた場合のみ使える。${...}はoslsが変数と解釈するため使わない
+          ZipFile: |
+            const response = require('cfn-response');
+            const { APIGatewayClient, UpdateStageCommand } = require('@aws-sdk/client-api-gateway');
+
+            exports.handler = async (event, context) => {
+              const { RestApiId, StageName, RateLimit, BurstLimit } = event.ResourceProperties;
+              const id = 'api-stage-throttle-' + RestApiId + '-' + StageName;
+              try {
+                if (event.RequestType !== 'Delete') {
+                  await new APIGatewayClient({}).send(new UpdateStageCommand({
+                    restApiId: RestApiId,
+                    stageName: StageName,
+                    patchOperations: [
+                      { op: 'replace', path: '/*/*/throttling/rateLimit', value: String(RateLimit) },
+                      { op: 'replace', path: '/*/*/throttling/burstLimit', value: String(BurstLimit) },
+                    ],
+                  }));
+                }
+                await response.send(event, context, response.SUCCESS, {}, id);
+              } catch (error) {
+                console.error(error);
+                await response.send(event, context, response.FAILED, {}, id);
+              }
+            };
+    ApiStageThrottle:
+      Type: Custom::ApiStageThrottle
+      # 初回デプロイでは、Deploymentがステージを作った後に実行する
+      DependsOn: ApiGatewayDeployment${sls:instanceId}
+      Properties:
+        ServiceToken: !GetAtt ApiStageThrottleFunction.Arn
+        RestApiId: !Ref ApiGatewayRestApi
+        StageName: ${sls:stage}
+        RateLimit: ${self:custom.apiThrottle.rateLimit}
+        BurstLimit: ${self:custom.apiThrottle.burstLimit}
     # 認証なし公開エンドポイント（report-client-error）の日次上限カウンタ（issue #734）。
-    # oslsはREST APIステージのスロットリング設定を持たないため、アプリ側で数える。
+    # ステージのスロットリングは秒単位の制限のため、1日の総量はアプリ側で数える。
     # TTLで古いカウンタを自動削除する（dev-standards/docs/daily-rate-limit-pattern.md）
     RateLimitTable:
       Type: AWS::DynamoDB::Table

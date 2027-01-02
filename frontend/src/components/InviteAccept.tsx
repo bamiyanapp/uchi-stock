@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useUser } from "../contexts/UserContext";
 import Header from "./Header";
 import { useApi, ApiError } from "../api";
+import { toUserMessage } from "../errorMessages";
 
 interface InvitationInfo {
   inviterDisplayName: string;
@@ -65,14 +66,11 @@ const InviteAccept = () => {
       // 成功したら自分の在庫一覧へ（issue #733）
       navigate(`/${userId}`, { replace: true });
     } catch (err) {
+      console.error("Failed to accept invitation", err);
       if (err instanceof ApiError && err.status === 404) {
         setError("この招待は無効か、有効期限が切れています");
       } else {
-        const message =
-          err instanceof ApiError && err.message !== `HTTP ${err.status}`
-            ? err.message
-            : "招待の受諾に失敗しました";
-        setError(message);
+        setError(toUserMessage(err));
       }
     } finally {
       setLoading(false);
@@ -106,7 +104,7 @@ const InviteAccept = () => {
     if (error) {
       return (
         <div className="py-4">
-          <div className="alert alert-danger mb-4">{error}</div>
+          <div className="alert alert-danger mb-4" role="alert">{error}</div>
           <button className="btn btn-primary" onClick={goHome}>
             ホームへ戻る
           </button>
