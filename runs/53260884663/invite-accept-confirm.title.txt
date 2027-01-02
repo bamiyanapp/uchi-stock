@@ -1,0 +1,1 @@
+should accept an invitation only after confirming the inviter
