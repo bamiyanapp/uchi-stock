@@ -97,7 +97,7 @@ function UserGuide() {
                   <strong>Googleログイン:</strong> データを保存するためにGoogleアカウントでログインしてください。
                 </li>
                 <li className="list-group-item border-0 px-0">
-                  <strong>デモモード:</strong> ログインせずに機能を試すことができます。
+                  <strong>デモモード:</strong> ログインせずにサンプルデータを閲覧できます。登録・更新にはログインが必要です。
                 </li>
               </ul>
             </div>

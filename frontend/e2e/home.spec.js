@@ -28,11 +28,9 @@ test.describe('Home Page', () => {
       });
     });
 
-    await page.goto('./');
-    // 確実に要素が表示されるのを待つ
-    const demoButton = page.getByRole('button', { name: 'デモモード' });
-    await demoButton.waitFor({ state: 'visible', timeout: 10000 });
-    await demoButton.click();
+    // デモ画面は閲覧専用（issue #730）のため、通常のホーム画面へ直接遷移する。
+    // E2Eは未ログインのため、userIdはtest-userになる
+    await page.goto('test-user');
   });
 
   test('should display item list', async ({ page }, testInfo) => {

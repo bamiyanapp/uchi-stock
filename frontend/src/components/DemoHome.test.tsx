@@ -7,8 +7,11 @@ import { UserContext, type UserContextValue } from "../contexts/UserContext";
 // デモ画面の導線（ログイン状態による遷移先の切り替え）だけを固定する。
 vi.mock("./Header", () => ({ default: () => null }));
 vi.mock("./StockList", () => ({
-  default: ({ isDemo }: { isDemo?: boolean }) => (
-    <div>{isDemo ? "デモ用在庫一覧" : "在庫一覧"}</div>
+  default: ({ isDemo, onLogin }: { isDemo?: boolean; onLogin?: () => void }) => (
+    <div>
+      <div>{isDemo ? "デモ用在庫一覧" : "在庫一覧"}</div>
+      <button onClick={onLogin}>一覧のログイン</button>
+    </div>
   ),
 }));
 
@@ -62,6 +65,15 @@ describe("DemoHome デモ画面の導線 (#925)", () => {
     fireEvent.click(screen.getByRole("button", { name: "ログインして開始" }));
     await waitFor(() => {
       expect(navigateMock).toHaveBeenCalledWith("/user-2", { replace: true });
+    });
+  });
+
+  it("在庫一覧のログイン案内からも、ログインして自分の画面へ遷移する (#730)", async () => {
+    const login = vi.fn().mockResolvedValue({ uid: "user-3" });
+    renderDemo(context({ login }));
+    fireEvent.click(screen.getByRole("button", { name: "一覧のログイン" }));
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/user-3", { replace: true });
     });
   });
 

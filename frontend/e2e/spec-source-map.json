@@ -6,16 +6,21 @@
     ],
     "should display demo mode data and can navigate back": [
       "frontend/src/components/Top.jsx",
-      "frontend/src/components/DemoHome.jsx",
-      "frontend/src/components/Header.jsx"
+      "frontend/src/components/DemoHome.tsx",
+      "frontend/src/components/DemoLoginPrompt.tsx",
+      "frontend/src/components/Header.tsx"
     ]
   },
   "home.spec.js": {
     "should display item list": [
-      "frontend/src/components/DemoHome.jsx"
+      "frontend/src/components/Home.tsx",
+      "frontend/src/components/StockList.tsx",
+      "frontend/src/components/StockItemCard.tsx"
     ],
     "should add a new item": [
-      "frontend/src/components/DemoHome.jsx"
+      "frontend/src/components/Home.tsx",
+      "frontend/src/components/StockList.tsx",
+      "frontend/src/components/AddItemToggle.tsx"
     ],
     "should show a load error and recover by reloading": [
       "frontend/src/components/StockList.tsx",

@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const stockLogic = require("./stock-logic");
 const { docClient, ITEMS_TABLE, HISTORY_TABLE } = require("./db-client");
 const { jsonResponse, HttpError, requireItemId, parseJsonBody, errorResponse } = require("./http-helpers");
-const { getUserId, resolveAuthorizedTargetUserId } = require("./auth");
+const { getUserId, assertNotDemoUser, resolveAuthorizedTargetUserId } = require("./auth");
 const { validateQuantity, validateMemo, validateDate } = require("./validators");
 
 
@@ -98,6 +98,7 @@ const applyStockChange = async ({
 
 const parseStockChangeRequest = async (event, permissionMessage) => {
   const userId = await getUserId(event);
+  assertNotDemoUser(userId);
   const targetUserId = await resolveAuthorizedTargetUserId(event, userId, permissionMessage);
   const itemId = requireItemId(event);
   const body = parseJsonBody(event);

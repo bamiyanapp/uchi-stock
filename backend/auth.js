@@ -119,6 +119,24 @@ const resolveUserIdFromBearerToken = async (token) => {
   }
 };
 
+// 認証なしで使える、デモ画面用の共有ユーザー
+const DEMO_USER_ID = 'test-user';
+
+// 開発・テスト用の簡易認証を許可する環境か。本番（Lambda）ではfalseになる
+const isInsecureAuthAllowed = () =>
+  process.env.ALLOW_INSECURE_USER_ID === 'true' || process.env.NODE_ENV === 'test';
+
+/**
+ * デモ用の共有ユーザーは閲覧専用にする（issue #730）。誰でも認証なしで使えるため、
+ * 書き込みを許すと全訪問者に見える内容を書き換えられる。
+ * 書き込み系ハンドラは、ユーザーIDの解決直後に呼ぶ。
+ */
+const assertNotDemoUser = (userId) => {
+  if (userId === DEMO_USER_ID && !isInsecureAuthAllowed()) {
+    throw new HttpError(403, "Demo mode is read-only");
+  }
+};
+
 const getUserId = async (event) => {
   if (!event || !event.headers) {
     throw new HttpError(401, "Missing headers");
@@ -144,12 +162,12 @@ const getUserId = async (event) => {
   }
 
   // 2. テストユーザーの場合は認証なしで許可
-  if (xUserIdHeader === 'test-user') {
-    return 'test-user';
+  if (xUserIdHeader === DEMO_USER_ID) {
+    return DEMO_USER_ID;
   }
 
   // 3. 開発・テスト用: x-user-idヘッダーによるフォールバック
-  if (process.env.ALLOW_INSECURE_USER_ID === 'true' || process.env.NODE_ENV === 'test') {
+  if (isInsecureAuthAllowed()) {
      return xUserIdHeader || "default-user";
   }
 
@@ -163,7 +181,7 @@ const getUserId = async (event) => {
  */
 const checkFamilyPermission = async (userId, targetUserId) => {
   if (userId === targetUserId) return true;
-  if (userId === 'test-user') return false;
+  if (userId === DEMO_USER_ID) return false;
 
   try {
     const { Item } = await docClient.send(new GetCommand({
@@ -194,6 +212,7 @@ module.exports = {
   verifyFirebaseToken,
   syncUserInfo,
   getUserId,
+  assertNotDemoUser,
   checkFamilyPermission,
   resolveAuthorizedTargetUserId,
 };

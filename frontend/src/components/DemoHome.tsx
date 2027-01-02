@@ -72,6 +72,7 @@ function DemoHome() {
 
         <StockList
           isDemo={true}
+          onLogin={handleStart}
           selectedDate={selectedDate}
           onDateChange={setSelectedDate}
         />

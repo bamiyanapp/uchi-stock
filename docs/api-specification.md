@@ -315,11 +315,18 @@ API Gatewayのステージの既定スロットリングは、毎秒10リクエ�
 例外は `POST /report-client-error` であり、認証なしで呼び出せます。
 
 ### テストモード（ログイン未済の場合）
-ログインせずにアプリを試用できる「テストモード」を提供しています。
-以下の条件を満たす場合、認証なしで API を利用できます。
+ログインせずにアプリを試せる、閲覧専用の「テストモード」を提供しています。
+`x-user-id` ヘッダーに `test-user` を指定すると、認証なしで共有のサンプルデータを読めます。
 
--   `x-user-id` ヘッダーに `test-user` が指定されていること。
--   この場合、データは共有のテストユーザー領域に保存されます。
+次の書き込み系 API は、`test-user` では `403` と `{ "message": "Demo mode is read-only" }` を返します。
+
+-   `POST /items`
+-   `PUT /items/{itemId}`
+-   `DELETE /items/{itemId}`
+-   `POST /items/{itemId}/stock`
+-   `POST /items/{itemId}/consume`
+
+次の「開発・テスト環境」の設定では拒否しません。
 
 ### 開発・テスト環境
 開発およびテスト環境では、環境変数 `ALLOW_INSECURE_USER_ID=true` を設定することで、任意の `x-user-id` ヘッダーによる簡易認証が可能です。
