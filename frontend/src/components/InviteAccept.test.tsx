@@ -134,4 +134,25 @@ describe("InviteAccept 受諾前の確認 (issue #727)", () => {
       await screen.findByText("この招待は無効か、有効期限が切れています")
     ).toBeInTheDocument();
   });
+
+  // issue #724: サーバーの内部メッセージを画面へ出さない
+  it("受諾の失敗ではサーバーのmessageを出さず、状態に応じた案内を表示する", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock
+      .mockResolvedValueOnce(
+        okJson({
+          inviterDisplayName: "家族A",
+          inviterPhotoURL: null,
+          isOwnInvitation: false,
+          expiresAt: 1790000000,
+        })
+      )
+      .mockResolvedValueOnce(okJson({ message: "Internal Server Error" }, 500));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "承認する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "サーバーでエラーが発生しました。時間をおいてもう一度お試しください。"
+    );
+    expect(screen.queryByText(/Internal Server Error/)).not.toBeInTheDocument();
+  });
 });

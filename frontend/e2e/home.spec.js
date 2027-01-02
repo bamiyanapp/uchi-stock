@@ -135,3 +135,33 @@ test.describe('Home Page', () => {
     await expect(page.getByText(/2026.*1.*10.*時点の情報|1.*10.*2026.*時点の情報/)).toBeVisible();
   });
 });
+
+// 取得失敗は空状態と区別して表示する（issue #724）
+test.describe('Home Page - 取得失敗', () => {
+  test('should show a load error and recover by reloading', async ({ page }, testInfo) => {
+    let failing = true;
+    await page.route(ITEMS_URL, async route => {
+      await route.fulfill(
+        failing
+          ? {
+              status: 500,
+              contentType: 'application/json',
+              body: JSON.stringify({ message: 'Internal Server Error' }),
+            }
+          : { status: 200, contentType: 'application/json', body: JSON.stringify([]) }
+      );
+    });
+
+    await page.goto('./');
+    await page.getByRole('button', { name: 'デモモード' }).click();
+
+    await expect(page.getByRole('alert')).toContainText('サーバーでエラーが発生しました。');
+    await expect(page.getByText('Internal Server Error')).toHaveCount(0);
+    await expect(page.getByText('まだ品目がありません。')).toHaveCount(0);
+    await captureScreenshot(page, testInfo, 'home-load-error', '品目一覧の取得に失敗した画面');
+
+    failing = false;
+    await page.getByRole('button', { name: '再読み込み' }).click();
+    await expect(page.getByText('まだ品目がありません。')).toBeVisible();
+  });
+});
