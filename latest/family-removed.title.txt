@@ -1,0 +1,1 @@
+should remove a family member after two-step confirmation
